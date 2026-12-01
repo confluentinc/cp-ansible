@@ -24,7 +24,8 @@ def _with_error_context(filter_name, func):
             message = f"Filter '{filter_name}' failed with {type(e).__name__}"
             try:
                 message += f": {e}"
-                own_frames = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == __file__ and f.name != 'wrapper']
+                this_file = _with_error_context.__code__.co_filename
+                own_frames = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == this_file and f.name != 'wrapper']
                 if own_frames:
                     last = own_frames[-1]
                     end_lineno = max(getattr(last, 'end_lineno', None) or last.lineno, last.lineno)
