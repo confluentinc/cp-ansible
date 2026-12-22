@@ -218,10 +218,50 @@ platforms:
     privileged: true
     networks:
       - name: confluent
+  - name: usm-agent1
+    hostname: usm-agent1.confluent
+    groups:
+      - usm_agent
+    image: debian:12
+    dockerfile: ../Dockerfile-debian12.j2
+    command: ""
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    cgroupns_mode: host
+    privileged: true
+    networks:
+      - name: confluent
+  - name: ccloud-mock-service
+    hostname: ccloud-mock-service.confluent
+    groups:
+      - ccloud_mock
+    image: usmagent-mock-ccloud:latest
+    pre_build_image: true
+    command: ""
+    published_ports:
+      - "8081:8081"
+    networks:
+      - name: confluent
+    env:
+      MOCK_SERVER_HOST: "0.0.0.0"
+      MOCK_SERVER_PORT: "8081"
+      MOCK_SERVER_USE_TLS: "false"
+      MOCK_SERVER_REQUIRE_BASIC_AUTH: "true"
+      MOCK_SERVER_USERNAME: "ccloud-user"
+      MOCK_SERVER_PASSWORD: "ccloud-secret"
+      MOCK_SERVER_REQUIRE_MTLS: "false"
 provisioner:
   playbooks:
     converge: ${MIGRATION_CONVERGE:-../collections_converge.yml}
   inventory:
+    host_vars:
+      ccloud-mock-service:
+        ansible_connection: local
+        gather_facts: false
+      usm-agent1:
+        usm_agent_custom_properties:
+          confluent.usm-agent.ccloud.ssl.enabled: "false"
+        usm_agent_health_check_enabled: false
     group_vars:
       all:
         # Archive (local tarball) installation. Tarballs are staged into the
@@ -230,6 +270,10 @@ provisioner:
         installation_method: archive
         confluent_archive_file_source: "{{ lookup('env', 'MOLECULE_SCENARIO_DIRECTORY') }}/confluent{{ '' if confluent_server_enabled else '-community' }}-{{ confluent_package_version }}.tar.gz"
         confluent_archive_file_remote: false
+        confluent_archive_control_center_next_gen_file_source: "{{ lookup('env', 'MOLECULE_SCENARIO_DIRECTORY') }}/confluent-control-center-next-gen-{{ confluent_control_center_next_gen_package_version }}.tar.gz"
+        confluent_archive_control_center_next_gen_file_remote: false
+        confluent_archive_usm_agent_file_source: "{{ lookup('env', 'MOLECULE_SCENARIO_DIRECTORY') }}/confluent-usm-agent-{{ confluent_usm_agent_full_package_version }}.tar.gz"
+        confluent_archive_usm_agent_file_remote: false
         scenario_name: oauth-rbac-plain-provided-debian12
 
         sasl_protocol: plain
@@ -244,12 +288,40 @@ provisioner:
         ssl_truststore_password: truststorepass
         ssl_truststore_ca_cert_alias: CARoot
 
+      # USM Agent Configuration - CCloud Mock Server
+        ccloud_endpoint: http://ccloud-mock-service:8081
+        ccloud_environment_id: env-mock-123
+        ccloud_credential:
+          username: ccloud-user
+          password: ccloud-secret
+
+        # USM Agent Authentication Configuration - BASIC AUTHENTICATION
+        usm_agent_basic_auth_enabled: true
+        usm_agent_ssl_enabled: true
+        usm_agent_ssl_mutual_auth_enabled: false
+        # USM Agent Basic Users Configuration
+        usm_agent_basic_users:
+          admin:
+            principal: admin
+            password: admin-secret
+          user1:
+            principal: user1
+            password: user1-secret
+          user2:
+            principal: user2
+            password: user2-secret
+
+        # Client credentials for USM Agent (required for basic auth)
+        usm_agent_client_username: "user1"
+        usm_agent_client_password: "user1-secret"
+
         keycloak_oauth_server_port: 8443
         keycloak_http_protocol: https
 
         oauth_idp_cert_path: "{{ lookup('env', 'MOLECULE_SCENARIO_DIRECTORY') }}/oauthcertfile.pem"
         auth_mode: "ldap_with_oauth"
         schema_registry_auth_mode: "ldap" # to test SR without OAuth after upgrade
+        ksql_auth_mode: "ldap" # to test KSQL without OAuth after upgrade
 
         oauth_superuser_client_id: superuser
         oauth_superuser_client_password: my-secret
@@ -332,6 +404,9 @@ provisioner:
         control_center_ldap_user: control_center
         control_center_ldap_password: password
 
+        control_center_next_gen_ldap_user: control_center
+        control_center_next_gen_ldap_password: password
+
         rbac_component_additional_system_admins:
           - User:user1
 
@@ -383,10 +458,10 @@ provisioner:
             password: "{{ksql_ldap_password}}"
             uid: 9996
             guid: 96
-          - username: "{{control_center_ldap_user}}"
-            password: "{{control_center_ldap_password}}"
-            uid: 9995
-            guid: 95
+#          - username: "{{control_center_ldap_user}}"
+#            password: "{{control_center_ldap_password}}"
+#            uid: 9995
+#            guid: 95
           - username: "{{kafka_rest_ldap_user}}"
             password: "{{kafka_rest_ldap_password}}"
             uid: 9994

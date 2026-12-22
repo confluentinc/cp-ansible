@@ -87,22 +87,18 @@
 
     - name: Get broker ID's
       shell: >
-          {{ binary_base_path }}/bin/kafka-metadata-quorum --command-config /opt/confluent/etc/kafka/client.properties --bootstrap-server kafka-broker1:9091 describe --status | grep CurrentObservers | awk '{print $NF}'
-      register: quorum_output
+          {{ binary_base_path }}/bin/kafka-metadata-quorum --command-config /opt/confluent/etc/kafka/client.properties --bootstrap-server kafka-broker1:9091 describe --status | grep -oP '(?<=CurrentObservers:).*' | jq length
+      register: broker_cnt
       when: kraft_mode|bool
 
-    - name: Verify broker4 and broker5 not in the output
+    - name: Verify there are 5 brokers in quorum
       assert:
         that:
-          - "'1' in quorum_output.stdout"
-          - "'2' in quorum_output.stdout"
-          - "'3' in quorum_output.stdout"
-          - "'4' in quorum_output.stdout"
-          - "'5' in quorum_output.stdout"
+          - broker_cnt.stdout == "5"
       when: kraft_mode|bool
 
-- name: Verify - control_center
-  hosts: control_center
+- name: Verify - control_center_next_gen
+  hosts: control_center_next_gen
   gather_facts: false
   tasks:
     - name: Check line brokers list - Exact Match should have new brokers as well
@@ -128,3 +124,6 @@
     - name: Check broker5 in bootstrap Server urls
       assert:
         that: '"kafka-broker5" in bootstrap_servers.stdout'
+
+- name: Verify - USM Agent Functionality
+  import_playbook: ../verify_usm_agent.yml

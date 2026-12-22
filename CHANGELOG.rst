@@ -4,7 +4,7 @@ Ansible Playbooks for Confluent Platform - Release Notes
 
 .. contents:: Topics
 
-7.8.11
+7.9.10
 ======
 Breaking Changes
 -------------
@@ -16,6 +16,7 @@ New features
 
 Notable enhancements
 -------------
+- Control Center Next Gen (2.7.0+) and USM Agent (1.3.0+) packages are now fetched from version-numbered repository paths (for example ``.../rpm/2.7/`` instead of ``.../rpm/``); older versions and standard installations are unaffected, and air-gapped or mirrored setups can adjust the path via the new ``confluent_control_center_next_gen_versioned_from_minor_version`` and ``confluent_usm_agent_versioned_from_minor_version`` variables.
 - Split the ZK→KRaft migration into 3 explicit, independently-runnable phases to allow soak testing with KRaft.
 
 Notable Fixes
@@ -26,7 +27,7 @@ Notable Fixes
 - Fixed ``kafka_controller_quorum_voters`` to honor ``hostname_aliasing_enabled`` and use resolved controller hostnames instead of raw inventory hostnames, ensuring consistent and routable controller endpoints.
 
 
-7.8.10
+7.9.9
 ======
 New features
 -------------
@@ -34,13 +35,13 @@ New features
 
 Notable enhancements
 -------------
-- This release adds protection against Common Vulnerabilites and Exposures found in Confluent Platform. More info: https://docs.confluent.io/platform/7.8/release-notes/index.html#cp-release-7-8-10
+- This release adds protection against Common Vulnerabilites and Exposures found in Confluent Platform. More info: https://docs.confluent.io/platform/7.9/release-notes/index.html#cp-release-7-9-9
 
 Notable Fixes
 -------------
 - N/A
 
-7.8.9
+7.9.8
 ======
 New features
 -------------
@@ -64,7 +65,7 @@ Notable fixes
 - Fixed kafka-storage format failures on KRaft clusters with secrets protection enabled - the master key is now passed to the format step via the CONFLUENT_SECURITY_MASTER_KEY environment variable.
 - Fixed custom certificate chain building for multi-tier and partial-chain PKIs - chains now assemble correctly for root + intermediate bundles and DoD-style partial chains.
 
-7.8.8
+7.9.7
 ======
 Notable fixes
 -------------
@@ -74,21 +75,23 @@ Bug fixes
 -------------
 - Fixed kafka-storage format failures on KRaft clusters with secrets protection enabled — the masterkey is now passed via the CONFLUENT_SECURITY_MASTER_KEY env var (https://github.com/confluentinc/cp-ansible/pull/2477).
 
-7.8.7
+7.9.6
 ======
+
 Notable fixes
 -------------
 - For the list of security and vulnerability issues fixed in this release, see https://support.confluent.io/hc/en-us/sections/360008413952-Security-Advisories-and-Security-Release-Notes
 
 New features
 -------------
+- USM Agent now supports ZooKeeper and KRaft, enabling clusters to send metrics and metadata to Confluent Cloud via USM with all supported authentication modes such as no auth, basic, TLS, and mTLS.
 - CP Ansible now supports using AWS Systems Manager (SSM) to establish connections to managed nodes.
 
 Bug fixes
 -------------
 - Fixed an issue where pipefail caused failures when extracting distinguished names from keystores in mTLS setups.
 
-v7.8.6
+v7.9.5
 ======
 
 Notable fixes
@@ -97,6 +100,7 @@ Notable fixes
 
 New features
 -------------
+- Add SSM Support for managing connection to VMs
 - Made retries and delays in health checks configurable for customers 
 - Introduced Indexing and default rollover strategy for log42j file
 
@@ -112,14 +116,14 @@ Bug fixes
 - Zookeeper based kafka cluster on JBOD can use migration playbook to move to KRaft 
 - Fixed bug related to zookeeper chroot creation
 
-v7.8.5
+v7.9.4
 ======
 
 Notable fixes
 -------------
 - CP critical security and vulnerability fixes can be found at https://support.confluent.io/hc/en-us/sections/360008413952-Security-Advisories-and-Security-Release-Notes
 
-v7.8.4
+v7.9.3
 ======
 
 Notable enhancements
@@ -128,42 +132,49 @@ Notable enhancements
 
 Notable fixes
 -------------
+- Removed Confluent Metrics Reporter config from broker and controller
+- Prometheus/Alertmanager Health Check fixed for Control Center Next Gen
+- Bug Fix to enable Control Center Next Gen systemd service for archive installations
 - CP critical security and vulnerability fixes can be found at https://support.confluent.io/hc/en-us/sections/360008413952-Security-Advisories-and-Security-Release-Notes
 
-v7.8.3
+v7.9.2
 ======
 
 Notable enhancements
 -------------
 
 - Enabled support for brownfield migrations to RBAC over mTLs
-- JMX Exporter is upgraded to 0.20.0
 
 Notable fixes
 -------------
 
 - Resolved issue where component restart was not triggered after adding IDP certificates to the truststore.
-- CP critical security and vulnerability fixes can be found at https://support.confluent.io/hc/en-us/sections/360008413952-Security-Advisories-and-Security-Release-Notes
 - Fixed assignment of role binding to certificate principals which contain spaces in their names
+- CP critical security and vulnerability fixes can be found at https://support.confluent.io/hc/en-us/sections/360008413952-Security-Advisories-and-Security-Release-Notes
 
-v7.8.2
+v7.9.1
 ======
+
+New features
+-------------
+- Confluent Control Center Next Gen Support (Only on IPv4 based deployments)
+- IPv6 support for all CP components except Control Center Next Gen
+
+Notable Fixes
+-------------
+- KSQL will now prefer OAuth over LDAP for MDS communication when both are configured on MDS server.
+
+v7.9.0
+======
+
+New features
+-------------
+- OAuth & OIDC capabilities have been added for Ksqldb as a server and C3 as its client.
 
 Notable enhancements
 -------------
-
-- Introduced a new variable `rbac_super_users` to specify additional super users for the cluster
-- Removed Kraft controller and broker dependency on each other for fetching cert principals in RBAC enabled clusters with mTLS
-
-
-Notable fixes
--------------
-
-- Bug fix in secrets protection for SCRAM in kraft clusters
-- Bug fix in Set Permissions on Data Dir files task to avoid race condition
-- Changed systemd service override directory permissions from 640 to 750
-- CP critical security and vulnerability fixes can be found at https://support.confluent.io/hc/en-us/sections/360008413952-Security-Advisories-and-Security-Release-Notes
-
+- Ubuntu 24.04 Operating system is now supported.
+- The JMX exporter version has been upgraded to the latest, 1.0.1, and the deprecated configurations have been removed.
 
 v7.8.0
 ======

@@ -10,11 +10,22 @@ confluent_package_debian_suffix: "{{ '=' + confluent_full_package_version if con
 confluent_common_repository_redhat_release_version: "{{ ansible_distribution_major_version if ansible_os_family == 'RedHat' else ''}}"
 confluent_common_repository_debian_release_version: "{{ansible_distribution_release if ansible_os_family == 'Debian' else ''}}"
 
+### Version of Confluent Control Center Next Gen to install
+confluent_control_center_next_gen_package_version: 2.0.0
+confluent_control_center_next_gen_full_package_version: "{{ confluent_control_center_next_gen_package_version + '-1' }}"
+confluent_control_center_next_gen_package_redhat_suffix: "{{ '-' + confluent_control_center_next_gen_full_package_version if confluent_control_center_next_gen_full_package_version != '' else ''}}"
+confluent_control_center_next_gen_package_debian_suffix: "{{ '=' + confluent_control_center_next_gen_full_package_version if confluent_control_center_next_gen_full_package_version != '' else ''}}"
+confluent_control_center_next_gen_repository_redhat_release_version: "{{ ansible_distribution_major_version if ansible_os_family == 'RedHat' else ''}}"
+confluent_control_center_next_gen_repository_debian_release_version: "{{ansible_distribution_release if ansible_os_family == 'Debian' else ''}}"
+
 # Deprecated, see mask_sensitive_logs
 mask_secrets: true
 
+### Directory on managed hosts for temporary files: deployment staging (secrets, IdP certs, connect plugin downloads, etc) and, when not /tmp, java.io.tmpdir for the CP JVM services. It must exist, must not be mounted noexec (the common role fails the run otherwise), and must have permissions that let the Ansible user, the service users and any other tools access it. Set this if /tmp is mounted noexec. Also used for the log rotation cron output.
+tmp_dir: /tmp
+
 ### Path on component to store logs collected during fetch_logs playbook
-fetch_logs_path: /tmp
+fetch_logs_path: "{{ tmp_dir }}"
 
 ### Output path for support bundles on Ansible controller
 support_bundle_output_path: "~/confluent-platform-support-bundles"
@@ -26,7 +37,7 @@ support_bundle_cluster_name: cp_cluster
 support_bundle_journalctl_lines: 0
 
 ### Base path on remote hosts for temporary diagnostic files during collection. Log and config files are fetched directly from their original locations.
-support_bundle_base_path: /tmp
+support_bundle_base_path: "{{ tmp_dir }}"
 
 ### File patterns to collect for logs, bounded defaults for reliability at scale
 support_bundle_log_patterns:
@@ -136,8 +147,11 @@ jmxexporter_url_remote: true
 ### Boolean to enable Prometheus Exporter Agent installation and configuration on all components
 jmxexporter_enabled: false
 
-### Full path to download the Prometheus Exporter Agent Jar
-jmxexporter_jar_path: "{{ (rootless_deployment_path_final ~ '/jmx_exporter/jmx_prometheus_javaagent.jar') if rootless_deployment_path | length > 0 else '/opt/prometheus/jmx_prometheus_javaagent.jar' }}"
+### Version of JmxExporter Agent Jar to Download
+jmxexporter_version: 1.0.1
+
+### Full path to download the Prometheus Exporter Agent Jar. The file name carries jmxexporter_version so a version change always installs a new jar and restarts the components.
+jmxexporter_jar_path: "{{ (rootless_deployment_path_final ~ '/jmx_exporter') if rootless_deployment_path | length > 0 else '/opt/prometheus' }}/jmx_prometheus_javaagent-{{ jmxexporter_version }}.jar"
 
 ### Boolean to force update of Prometheus Exporter Agent Jar (must be set to true if jmxexporter_jar_path already exists)
 jmxexporter_jar_url_force: false
@@ -168,6 +182,9 @@ all_components_copy_files: []
 
 ### Boolean to configure Kerberos krb5.conf file, must also set kerberos.realm, kerberos.kdc_hostname, kerberos.admin_hostname, where kerberos is a dictionary. Optional variables: kerberos.kdc_port (default: 88), kerberos.admin_port (default: 749)
 kerberos_configure: true
+
+### Boolean to copy keytab files from the control node to hosts. Set to false if keytabs are managed externally and already present at the keytab destination path on each host. In that case, ensure the keytab file and its parent directory at the destination path have permissions that allow the service user to read them.
+kerberos_copy_keytab: true
 
 ### Custom path for the location of kerberos client configuration file, works with any value of kerberos_configure
 kerberos_client_config_file_dest: "{{ (rootless_deployment_path_final ~ '/krb5.conf') if rootless_deployment_path | length > 0 else '/etc/krb5.conf' }}"
@@ -212,6 +229,9 @@ required_total_memory_mb_control_center: 7000
 ### Variable to define the minimum amount of memory in MB required to run Kafka Connect Replicator. Calculated as default heap size plus 1GB for OS.
 required_total_memory_mb_kafka_connect_replicator: 3000
 
+### Variable to define the minimum amount of memory in MB required to run Control Center Next Gen. Calculated as default heap size plus 1GB for OS.
+required_total_memory_mb_control_center_next_gen: 7000
+
 ### Boolean to install commercially licensed confluent-server instead of community version: confluent-kafka
 confluent_server_enabled: true
 
@@ -242,12 +262,15 @@ ksql_health_checks_enabled: "{{health_checks_enabled}}"
 ### Boolean to enable health checks on Control Center
 control_center_health_checks_enabled: "{{health_checks_enabled}}"
 
+### Boolean to enable health checks on Control Center
+control_center_next_gen_health_checks_enabled: "{{health_checks_enabled}}"
+
 common_role_completed: false
 
 proxy_env: {}
 
 ### Boolean to configure Monitoring Interceptors on ksqlDB, Rest Proxy, and Connect. Defaults to true if Control Center in inventory. Enable if you wish to have monitoring interceptors to report to a centralized monitoring cluster.
-monitoring_interceptors_enabled: "{{ 'control_center' in groups }}"
+monitoring_interceptors_enabled: "{{ 'control_center' in groups or 'control_center_next_gen' in groups }}"
 
 ### The method of installation. Valid values are "package" or "archive". If "archive" is selected then services will not be installed via the use of yum or apt, but will instead be installed via expanding the target .tar.gz file from the Confluent archive into the path defined by `archive_destination_path`. Configuration files are also kept in this directory structure instead of `/etc`. SystemD service units are copied from the ardhive for each target service and overrides are created pointing at the new paths. The "package" installation method is the default behavior that utilizes yum/apt.
 installation_method: "package"
@@ -271,6 +294,8 @@ archive_destination_path: "{{ (rootless_deployment_path_final ~ '/confluent') if
 
 archive_version: "{{confluent_package_version}}"
 
+confluent_control_center_next_gen_archive_version: "{{confluent_control_center_next_gen_package_version}}"
+
 ### Owner of the downloaded archive. Not mandatory to set.
 archive_owner: ""
 
@@ -286,8 +311,8 @@ config_base_path: "{{ (archive_config_base_path | regex_replace('\\/$','')) if i
 ### The configuration prefix to use, by default /etc. Note - Only valid to customize when installation_method: archive
 config_prefix: "/etc"
 
-### Boolean to have cp-ansible download the Confluent CLI, required to be enabled in case of secrets protection
-confluent_cli_download_enabled: "{{ secrets_protection_enabled }}"
+### Enable download of confluent-cli
+confluent_cli_download_enabled: true
 
 ### The path the Confluent CLI archive is expanded into.
 confluent_cli_base_path: "{{ (rootless_deployment_path_final ~ '/confluent-cli') if rootless_deployment_path | length > 0 else '/opt/confluent-cli' }}"
@@ -296,7 +321,7 @@ confluent_cli_base_path: "{{ (rootless_deployment_path_final ~ '/confluent-cli')
 confluent_cli_path: "{{ (confluent_cli_base_path ~ '/confluent') if rootless_deployment_path | length > 0 else '/usr/local/bin/confluent' }}"
 
 ### Confluent CLI version to download (e.g. "1.9.0"). Support matrix https://docs.confluent.io/platform/current/installation/versions-interoperability.html#confluent-cli
-confluent_cli_version: 4.5.0
+confluent_cli_version: 4.7.0
 
 ### Recommended replication factor, defaults to 3. When splitting your cluster across 2 DCs with 4 or more Brokers, this should be increased to 4 to balance topic replicas.
 default_internal_replication_factor: 3
@@ -652,9 +677,9 @@ kafka_controller_jolokia_password: "{{jolokia_password}}"
 
 # TODO move these to vars, should not be customizable, do they even belong w the shared vars
 kafka_controller_jolokia_java_arg_ssl_addon: ",keystore={{kafka_controller_keystore_path}},keystorePassword={{kafka_controller_keystore_storepass}},protocol=https"
-kafka_controller_jolokia_urp_url: "{{ 'https' if kafka_controller_jolokia_ssl_enabled|bool else 'http' }}://{{ hostvars[inventory_hostname]|confluent.platform.resolve_hostname }}:{{kafka_controller_jolokia_port}}/jolokia/read/kafka.server:type=ReplicaManager,name=UnderReplicatedPartitions"
-kafka_controller_jolokia_active_controller_url: "{{ 'https' if kafka_controller_jolokia_ssl_enabled|bool else 'http' }}://{{ hostvars[inventory_hostname]|confluent.platform.resolve_hostname }}:{{kafka_controller_jolokia_port}}/jolokia/read/kafka.controller:type=KafkaController,name=ActiveControllerCount"
-kafka_controller_erp_clusters_url: "{{mds_http_protocol}}://{{ mds_advertised_listener_hostname | default(hostvars[inventory_hostname]|confluent.platform.resolve_hostname, True) }}:{{mds_port}}/kafka/v3/clusters"
+kafka_controller_jolokia_urp_url: "{{ 'https' if kafka_controller_jolokia_ssl_enabled|bool else 'http' }}://{{ hostvars[inventory_hostname]|confluent.platform.resolve_and_format_hostname}}:{{kafka_controller_jolokia_port}}/jolokia/read/kafka.server:type=ReplicaManager,name=UnderReplicatedPartitions"
+kafka_controller_jolokia_active_controller_url: "{{ 'https' if kafka_controller_jolokia_ssl_enabled|bool else 'http' }}://{{ hostvars[inventory_hostname]|confluent.platform.resolve_and_format_hostname }}:{{kafka_controller_jolokia_port}}/jolokia/read/kafka.controller:type=KafkaController,name=ActiveControllerCount"
+kafka_controller_erp_clusters_url: "{{mds_http_protocol}}://{{ mds_advertised_listener_hostname | default(hostvars[inventory_hostname]|confluent.platform.resolve_hostname, True) | confluent.platform.format_hostname}}:{{mds_port}}/kafka/v3/clusters"
 
 ### Boolean to enable Prometheus Exporter Agent installation and configuration on kafka
 kafka_controller_jmxexporter_enabled: "{{jmxexporter_enabled}}"
@@ -675,7 +700,10 @@ kafka_controller_copy_files: []
 kafka_controller_default_internal_replication_factor: "{{ [ groups['kafka_controller'] | default(['localhost']) | length, default_internal_replication_factor ] | min }}"
 
 ### Boolean to enable the kafka's metrics reporter. Defaults to true if Control Center in inventory. Enable if you wish to have metrics reported to a centralized monitoring cluster.
-kafka_controller_metrics_reporter_enabled: "{{ confluent_server_enabled and 'control_center' in groups }}"
+kafka_controller_metrics_reporter_enabled: "{{ confluent_server_enabled and ('control_center' in groups or 'control_center_next_gen' in groups) }}"
+
+### Boolean to enable the kafka's metrics reporter for Control Center Next Gen. Defaults to true if Control Center Next Gen in inventory.
+kafka_controller_metrics_reporter_for_control_center_next_gen_enabled: "{{ confluent_server_enabled and ('control_center_next_gen' in groups) }}"
 
 ### Use to set custom kafka properties. This variable is a dictionary. Put values true/false in quotation marks to perserve case.
 kafka_controller_custom_properties: {}
@@ -737,7 +765,7 @@ kafka_broker_default_listeners: "{
   }{% endif %}{% endif %}
 }"
 
-### Dictionary to put additional listeners to be configured within Kafka. Each listener must include a 'name' and 'port' key. Optionally they can include the keys 'ssl_enabled', 'ssl_mutual_auth_enabled', and 'sasl_protocol'
+### Dictionary to put additional listeners to be configured within Kafka. Each listener must include a 'name' and 'port' key. Optional keys: 'ssl_enabled', 'ssl_mutual_auth_enabled', 'ssl_client_authentication', 'sasl_protocol'. IMPORTANT: To disable mTLS on a listener when global ssl_mutual_auth_enabled=true, you MUST define BOTH 'ssl_mutual_auth_enabled': false AND 'ssl_client_authentication': 'none' for that listener. Setting only one will NOT work.
 kafka_broker_custom_listeners: {}
 
 # Deprecated variable
@@ -824,7 +852,7 @@ kafka_broker_jolokia_user: "{{jolokia_user}}"
 ### Password for Kafka's Jolokia Agent when using Basic Auth
 kafka_broker_jolokia_password: "{{jolokia_password}}"
 
-kafka_broker_erp_clusters_url: "{{mds_http_protocol}}://{{ mds_advertised_listener_hostname | default(hostvars[inventory_hostname]|confluent.platform.resolve_hostname, True) }}:{{mds_port}}/kafka/v3/clusters"
+kafka_broker_erp_clusters_url: "{{mds_http_protocol}}://{{ mds_advertised_listener_hostname | default(hostvars[inventory_hostname]|confluent.platform.resolve_hostname, True) | confluent.platform.format_hostname }}:{{mds_port}}/kafka/v3/clusters"
 
 ### Boolean to enable Prometheus Exporter Agent installation and configuration on kafka
 kafka_broker_jmxexporter_enabled: "{{jmxexporter_enabled}}"
@@ -845,7 +873,10 @@ kafka_broker_copy_files: []
 kafka_broker_default_internal_replication_factor: "{{ [ groups['kafka_broker'] | default(['localhost']) | length, default_internal_replication_factor ] | min }}"
 
 ### Boolean to enable the kafka's metrics reporter. Defaults to true if Control Center in inventory. Enable if you wish to have metrics reported to a centralized monitoring cluster.
-kafka_broker_metrics_reporter_enabled: "{{ confluent_server_enabled and 'control_center' in groups }}"
+kafka_broker_metrics_reporter_enabled: "{{ confluent_server_enabled and ('control_center' in groups or 'control_center_next_gen' in groups) }}"
+
+### Boolean to enable the kafka's metrics reporter for Control Center Next Gen. Defaults to true if Control Center Next Gen in inventory.
+kafka_broker_metrics_reporter_for_control_center_next_gen_enabled: "{{ confluent_server_enabled and ('control_center_next_gen' in groups) }}"
 
 ### Use to set custom kafka properties. This variable is a dictionary. Put values true/false in quotation marks to perserve case. NOTE- kafka_broker.properties is deprecated.
 kafka_broker_custom_properties: {}
@@ -1395,6 +1426,9 @@ ksql_log_streaming_enabled: false
 ### Boolean used for disabling of systemd service restarts when rootless install is executed
 ksql_skip_restarts: "{{ skip_restarts }}"
 
+### Variable to set auth mode on ksqlDB. Possible values are oauth, ldap, ldap_with_oauth in RBAC cluster and oauth, none in non RBAC cluster.
+ksql_auth_mode: "{{ auth_mode }}"
+
 # Control Center Variables
 
 ### Default Control Center config prefix. Only valid to customize when installation_method: archive
@@ -1469,6 +1503,109 @@ control_center_custom_properties: {}
 ### Boolean used for disabling of systemd service restarts when rootless install is executed
 control_center_skip_restarts: "{{ skip_restarts }}"
 
+# Control Center Next Gen Variables
+
+### Default Control Center config prefix. Only valid to customize when installation_method: archive
+control_center_next_gen_config_prefix: "{{ config_prefix }}/confluent-control-center"
+
+### Default Control Center's dependency (prometheus & alertmanager) config path
+control_center_next_gen_dependencies_config_path: "{{ (rootless_deployment_path_final ~ '/confluent-control-center/dependencies') if rootless_deployment_path | length > 0 else '/opt/confluent-control-center/dependencies' }}"
+
+### Set this variable to customize the Linux User that the Control Center Service runs with. Default user is cp-control-center.
+control_center_next_gen_user: "{{control_center_default_user}}"
+
+### Set this variable to customize the Linux Group that the Control Center Service user belongs to. Default group is confluent.
+control_center_next_gen_group: "{{control_center_default_group}}"
+
+### Port Control Center Next Gen Exposed over
+control_center_next_gen_port: 9021
+
+### Interface on host for Control Center to listen on
+control_center_next_gen_listener_hostname: "0.0.0.0"
+
+### Boolean to configure Control Center with TLS Encryption. Also manages Java Keystore creation
+control_center_next_gen_ssl_enabled: "{{ssl_enabled}}"
+
+### Property of Control Center as MDS client. Can be set to true when ssl_client_authentication is not none. When set to true will not send oauth token or ldap creds to MDS even when MDS server has support for accepting them. Keeping false means if MDS has oauth and mtls support client will send both oauth token and cert
+control_center_next_gen_mds_cert_auth_only: false
+
+### Control Center Authentication. Available options: [basic, none].
+control_center_next_gen_authentication_type: none
+
+### Set this variable to customize the directory that Control Center writes log files to. Default location is /var/log/confluent/control-center. NOTE- control_center.appender_log_path is deprecated.
+control_center_next_gen_log_dir: "{{control_center_next_gen_default_log_dir}}"
+
+### Set this variable to customize the directory that Control Center writes data files to. Default location is /var/lib/confluent/control-center.
+control_center_next_gen_data_dir: "{{ (rootless_deployment_path_final ~ '/lib/confluent/control-center') if rootless_deployment_path | length > 0 else '/var/lib/confluent/control-center' }}"
+
+control_center_next_gen_packages:
+  - confluent-control-center-next-gen
+
+control_center_next_gen_truststore_path: "{% if ssl_provided_keystore_and_truststore_remote_src %}{{ssl_truststore_filepath}}{% else %}{{ ssl_file_dir_final }}/control_center_next_gen.truststore.jks{% endif %}"
+control_center_next_gen_keystore_path: "{% if ssl_provided_keystore_and_truststore_remote_src %}{{ssl_keystore_filepath}}{% else %}{{ ssl_file_dir_final }}/control_center_next_gen.keystore.jks{% endif %}"
+control_center_next_gen_truststore_storepass: "{{ ssl_truststore_password if ssl_keystore_and_truststore_custom_password|bool else 'confluenttruststorepass'}}"
+control_center_next_gen_keystore_storepass: "{{ ssl_keystore_store_password if ssl_keystore_and_truststore_custom_password|bool else 'confluentkeystorestorepass'}}"
+control_center_next_gen_keystore_keypass: "{{ ssl_keystore_key_password if ssl_provided_keystore_and_truststore|bool else control_center_next_gen_keystore_storepass }}"
+control_center_next_gen_ca_cert_path: "{{ ssl_file_dir_final }}/ca.crt"
+control_center_next_gen_cert_path: "{{ ssl_file_dir_final }}/control_center_next_gen.crt"
+control_center_next_gen_key_path: "{{ ssl_file_dir_final }}/control_center_next_gen.key"
+control_center_next_gen_export_certs: "{{ssl_mutual_auth_enabled}}"
+control_center_next_gen_keytab_path: "{{ (rootless_deployment_path_final ~ '/security/keytabs/control_center_next_gen.keytab') if rootless_deployment_path | length > 0 else '/etc/security/keytabs/control_center_next_gen.keytab' }}"
+
+### Name of listener used by C3 Next Gen to talk to Kafka
+control_center_next_gen_kafka_listener_name: internal
+
+control_center_next_gen_streams_kafka_listener_name: "{{ 'internal_token' if mds_ssl_client_authentication != 'none' else control_center_next_gen_kafka_listener_name }}"
+
+control_center_next_gen_monitoring_interceptor_kafka_listener_name: "{{ control_center_next_gen_kafka_listener_name }}"
+
+control_center_next_gen_dependency_prometheus_schema: "{{ 'https' if control_center_next_gen_dependency_prometheus_ssl_enabled|bool else 'http' }}"
+control_center_next_gen_dependency_prometheus_host: "{{ (groups.get('control_center_next_gen') if groups.get('control_center_next_gen') else ['localhost']) | confluent.platform.resolve_hostnames(hostvars) | first }}"
+control_center_next_gen_dependency_prometheus_port: 9090
+control_center_next_gen_dependency_prometheus_url: "{{control_center_next_gen_dependency_prometheus_schema}}://{{control_center_next_gen_dependency_prometheus_host}}:{{control_center_next_gen_dependency_prometheus_port}}"
+control_center_next_gen_dependency_prometheus_ssl_enabled: false
+control_center_next_gen_dependency_prometheus_basic_auth_enabled: false
+control_center_next_gen_dependency_prometheus_mtls_enabled: false
+control_center_next_gen_dependency_prometheus_service_name: control-center-next-gen
+control_center_next_gen_dependency_prometheus_truststore_path: "{% if ssl_provided_keystore_and_truststore_remote_src %}{{ssl_truststore_filepath}}{% else %}{{ ssl_file_dir_final }}/control_center_next_gen_dependency_prometheus.truststore.jks{% endif %}"
+control_center_next_gen_dependency_prometheus_keystore_path: "{% if ssl_provided_keystore_and_truststore_remote_src %}{{ssl_keystore_filepath}}{% else %}{{ ssl_file_dir_final }}/control_center_next_gen_dependency_prometheus.keystore.jks{% endif %}"
+control_center_next_gen_dependency_prometheus_truststore_storepass: "{{ ssl_truststore_password if ssl_keystore_and_truststore_custom_password|bool else 'confluenttruststorepass'}}"
+control_center_next_gen_dependency_prometheus_keystore_storepass: "{{ ssl_keystore_store_password if ssl_keystore_and_truststore_custom_password|bool else 'confluentkeystorestorepass'}}"
+control_center_next_gen_dependency_prometheus_keystore_keypass: "{{ ssl_keystore_key_password if ssl_provided_keystore_and_truststore|bool else control_center_next_gen_keystore_storepass }}"
+control_center_next_gen_dependency_prometheus_ca_cert_path: "{{ ssl_file_dir_final }}/ca.crt"
+control_center_next_gen_dependency_prometheus_cert_path: "{{ ssl_file_dir_final }}/control_center_dependency_prometheus.crt"
+control_center_next_gen_dependency_prometheus_key_path: "{{ ssl_file_dir_final }}/control_center_dependency_prometheus.key"
+
+control_center_next_gen_dependency_alertmanager_schema: "{{ 'https' if control_center_next_gen_dependency_alertmanager_ssl_enabled|bool else 'http' }}"
+control_center_next_gen_dependency_alertmanager_host: "{{ (groups.get('control_center_next_gen') if groups.get('control_center_next_gen') else ['localhost']) | confluent.platform.resolve_hostnames(hostvars) | first }}"
+control_center_next_gen_dependency_alertmanager_port: 9093
+control_center_next_gen_dependency_alertmanager_url: "{{control_center_next_gen_dependency_alertmanager_schema}}://{{control_center_next_gen_dependency_alertmanager_host}}:{{control_center_next_gen_dependency_alertmanager_port}}"
+control_center_next_gen_dependency_alertmanager_ssl_enabled: false
+control_center_next_gen_dependency_alertmanager_basic_auth_enabled: false
+control_center_next_gen_dependency_alertmanager_mtls_enabled: false
+control_center_next_gen_dependency_alertmanager_service_name: control-center-next-gen
+control_center_next_gen_dependency_alertmanager_truststore_path: "{% if ssl_provided_keystore_and_truststore_remote_src %}{{ssl_truststore_filepath}}{% else %}{{ ssl_file_dir_final }}/control_center_next_gen_dependency_alertmanager.truststore.jks{% endif %}"
+control_center_next_gen_dependency_alertmanager_keystore_path: "{% if ssl_provided_keystore_and_truststore_remote_src %}{{ssl_keystore_filepath}}{% else %}{{ ssl_file_dir_final }}/control_center_next_gen_dependency_alertmanager.keystore.jks{% endif %}"
+control_center_next_gen_dependency_alertmanager_truststore_storepass: "{{ ssl_truststore_password if ssl_keystore_and_truststore_custom_password|bool else 'confluenttruststorepass'}}"
+control_center_next_gen_dependency_alertmanager_keystore_storepass: "{{ ssl_keystore_store_password if ssl_keystore_and_truststore_custom_password|bool else 'confluentkeystorestorepass'}}"
+control_center_next_gen_dependency_alertmanager_keystore_keypass: "{{ ssl_keystore_key_password if ssl_provided_keystore_and_truststore|bool else control_center_next_gen_keystore_storepass }}"
+control_center_next_gen_dependency_alertmanager_ca_cert_path: "{{ ssl_file_dir_final }}/ca.crt"
+control_center_next_gen_dependency_alertmanager_cert_path: "{{ ssl_file_dir_final }}/control_center_dependency_alertmanager.crt"
+control_center_next_gen_dependency_alertmanager_key_path: "{{ ssl_file_dir_final }}/control_center_dependency_alertmanager.key"
+
+### Use to copy files from control node to Control Center hosts. Set to list of dictionaries with keys: source_path (full path of file on control node) and destination_path (full path to copy file to). Optionally specify directory_mode (default: '750') and file_mode (default: '640') to set directory and file permissions.
+control_center_next_gen_copy_files: []
+
+### Replication Factor for Control Center internal topics. Defaults to the minimum of the number of brokers and can be overridden via default replication factor (see default_internal_replication_factor).
+control_center_next_gen_default_internal_replication_factor: "{{ 3 if ccloud_kafka_enabled|bool else
+  [ groups['kafka_broker'] | default(['localhost']) | length, default_internal_replication_factor ] | min }}"
+
+### Use to set custom Control Center properties. This variable is a dictionary. Put values true/false in quotation marks to perserve case. NOTE- control_center.properties is deprecated.
+control_center_next_gen_custom_properties: {}
+
+### Boolean used for disabling of systemd service restarts when rootless install is executed
+control_center_next_gen_skip_restarts: "{{ skip_restarts }}"
+
 # Hash merging not working with new approach
 _sasl_scram_users: "{
   'admin': {
@@ -1496,6 +1633,10 @@ _sasl_scram_users: "{
     'password': 'ksql-secret'
   }{% endif %}{% if 'control_center' in groups %},
   'control_center': {
+    'principal': 'control_center',
+    'password': 'control_center-secret'
+  }{% endif %}{% if 'control_center_next_gen' in groups %},
+  'control_center_next_gen': {
     'principal': 'control_center',
     'password': 'control_center-secret'
   }{% endif %}{% if 'kafka_connect_replicator' in groups %},
@@ -1539,6 +1680,10 @@ _sasl_scram256_users: "{
   'control_center': {
     'principal': 'control_center',
     'password': 'control_center-secret'
+  }{% endif %}{% if 'control_center_next_gen' in groups %},
+  'control_center_next_gen': {
+    'principal': 'control_center',
+    'password': 'control_center-secret'
   }{% endif %}{% if 'kafka_connect_replicator' in groups %},
   'kafka_connect_replicator': {
     'principal': 'kafka_connect_replicator',
@@ -1578,6 +1723,10 @@ _sasl_plain_users: "{
     'password': '{% if ccloud_kafka_enabled|bool %}{{ccloud_kafka_secret}}{% else %}ksql-secret{% endif %}'
   }{% endif %}{% if 'control_center' in groups %},
   'control_center': {
+    'principal': '{% if ccloud_kafka_enabled|bool %}{{ccloud_kafka_key}}{% else %}control_center{% endif %}',
+    'password': '{% if ccloud_kafka_enabled|bool %}{{ccloud_kafka_secret}}{% else %}control_center-secret{% endif %}'
+  }{% endif %}{% if 'control_center_next_gen' in groups %},
+  'control_center_next_gen': {
     'principal': '{% if ccloud_kafka_enabled|bool %}{{ccloud_kafka_key}}{% else %}control_center{% endif %}',
     'password': '{% if ccloud_kafka_enabled|bool %}{{ccloud_kafka_secret}}{% else %}control_center-secret{% endif %}'
   }{% endif %}{% if 'kafka_connect_replicator' in groups %},
@@ -1642,6 +1791,22 @@ control_center_basic_users:
     principal: admin
     password: admin-secret
     roles: admin
+
+control_center_next_gen_basic_users:
+  admin:
+    principal: admin
+    password: admin-secret
+    roles: admin
+
+control_center_next_gen_dependency_prometheus_basic_users:
+  admin:
+    principal: admin-pm
+    password: admin-pm-secret
+
+control_center_next_gen_dependency_alertmanager_basic_users:
+  admin:
+    principal: admin-am
+    password: admin-am-secret
 
 ### Boolean to configure Confluent Platform with RBAC enabled. Creates Rolebindings for all components to function
 rbac_enabled: false
@@ -1875,6 +2040,21 @@ control_center_oauth_password: password
 ### Service principal for Control Center client in IdPserver. Defaults to Control Center Client Id
 control_center_oauth_principal: "{{ control_center_oauth_user }}"
 
+### LDAP User for Control Center (Next Gen) to authenticate as
+control_center_next_gen_ldap_user: control-center
+
+### Password to control_center_next_gen_ldap_user LDAP User
+control_center_next_gen_ldap_password: password
+
+### OAuth Client Id for Control Center (Next Gen) to authenticate as
+control_center_next_gen_oauth_user: control-center
+
+### Client Secret for control_center_next_gen_oauth_user
+control_center_next_gen_oauth_password: password
+
+### Service principal for Control Center (Next Gen) client in IdPserver. Defaults to Control Center Client Id
+control_center_next_gen_oauth_principal: "{{ control_center_next_gen_oauth_user }}"
+
 ### LDAP User for Confluent Replicator to authenticate as
 kafka_connect_replicator_ldap_user: replicator
 
@@ -1948,7 +2128,7 @@ mds_broker_listener:
   sasl_protocol: "{{sasl_protocol}}"
 
 ### Comma separated urls for mds servers. Only set if external_mds_enabled: true
-mds_bootstrap_server_urls: "{{mds_http_protocol}}://{{ groups['kafka_broker'] | default(['localhost']) | confluent.platform.resolve_hostnames(hostvars) | join(':' + mds_port|string + ',' + mds_http_protocol + '://') }}:{{mds_port}}"
+mds_bootstrap_server_urls: "{{mds_http_protocol}}://{{ groups['kafka_broker'] | default(['localhost']) | confluent.platform.resolve_and_format_hostnames(hostvars) | join(':' + mds_port|string + ',' + mds_http_protocol + '://') }}:{{mds_port}}"
 
 create_mds_certs: "{{ rbac_enabled }}"
 token_services_public_pem_file: generated_ssl_files/public.pem
@@ -2103,11 +2283,23 @@ kafka_controller_telemetry_enabled: "{{telemetry_enabled}}"
 ### Boolean to send cp-ansible Telemetry Metrics from Kafka. Currently only sends cp-ansible version data
 kafka_controller_telemetry_ansible_labels_enabled: "{{kafka_controller_telemetry_enabled}}"
 
+### user used to send telemetry data from Kafka to Control Center Next Gen
+kafka_controller_telemetry_control_center_next_gen_user: "{% if control_center_next_gen_dependency_prometheus_basic_auth_enabled|bool %}{{control_center_next_gen_dependency_prometheus_basic_users.admin.principal}}{% else %}dummy{% endif %}"
+
+### Password for the user used to send telemetry data from Kafka to Control Center Next Gen.
+kafka_controller_telemetry_control_center_next_gen_password: "{% if control_center_next_gen_dependency_prometheus_basic_auth_enabled|bool %}{{control_center_next_gen_dependency_prometheus_basic_users.admin.password}}{% else %}dummy{% endif %}"
+
 ### Boolean to configure Telemetry on Kafka. Must also set telemetry_api_key and telemetry_api_secret
 kafka_broker_telemetry_enabled: "{{telemetry_enabled}}"
 
 ### Boolean to send cp-ansible Telemetry Metrics from Kafka. Currently only sends cp-ansible version data
 kafka_broker_telemetry_ansible_labels_enabled: "{{kafka_broker_telemetry_enabled}}"
+
+### user used to send telemetry data from Kafka to Control Center Next Gen
+kafka_broker_telemetry_control_center_next_gen_user: "{% if control_center_next_gen_dependency_prometheus_basic_auth_enabled|bool %}{{control_center_next_gen_dependency_prometheus_basic_users.admin.principal}}{% else %}dummy{% endif %}"
+
+### Password for the user used to send telemetry data from Kafka to Control Center Next Gen
+kafka_broker_telemetry_control_center_next_gen_password: "{% if control_center_next_gen_dependency_prometheus_basic_auth_enabled|bool %}{{control_center_next_gen_dependency_prometheus_basic_users.admin.password}}{% else %}dummy{% endif %}"
 
 ### Boolean to configure Telemetry on Schema Registry. Must also set telemetry_api_key and telemetry_api_secret
 schema_registry_telemetry_enabled: "{{telemetry_enabled}}"
@@ -2139,6 +2331,11 @@ control_center_telemetry_enabled: "{{telemetry_enabled}}"
 ### Boolean to send cp-ansible Telemetry Metrics from Control Center. Currently only sends cp-ansible version data
 control_center_telemetry_ansible_labels_enabled: "{{control_center_telemetry_enabled}}"
 
+### Boolean to configure Telemetry on Control Center. Must also set telemetry_api_key and telemetry_api_secret
+control_center_next_gen_telemetry_enabled: "{{telemetry_enabled}}"
+
+### Boolean to send cp-ansible Telemetry Metrics from Control Center. Currently only sends cp-ansible version data
+control_center_next_gen_telemetry_ansible_labels_enabled: "{{control_center_next_gen_telemetry_enabled}}"
 
 ### Boolean to configure Kafka to set Audit Logs on an external Kafka Cluster. Must also include audit_logs_destination_bootstrap_servers and audit_logs_destination_listener.
 audit_logs_destination_enabled: false
@@ -2210,6 +2407,11 @@ control_center_health_check_user: "{{ control_center_basic_users.admin.principal
 ### Password for authenticated Control Center Health Check. Set if using customized security like Basic Auth.
 control_center_health_check_password: "{{ control_center_basic_users.admin.password }}"
 
+### User for authenticated Control Center Health Check. Set if using customized security like Basic Auth.
+control_center_next_gen_health_check_user: "{{ control_center_next_gen_basic_users.admin.principal }}"
+
+### Password for authenticated Control Center Health Check. Set if using customized security like Basic Auth.
+control_center_next_gen_health_check_password: "{{ control_center_next_gen_basic_users.admin.password }}"
 
 # Kafka Connect Replicator Variables
 
@@ -2773,6 +2975,9 @@ ksql_deployment_strategy: "{{deployment_strategy}}"
 ### Deployment strategy for Control Center. Set to parallel to run all provisionging tasks in parallel on all hosts, which may cause downtime.
 control_center_deployment_strategy: "{{deployment_strategy}}"
 
+### Deployment strategy for Control Center. Set to parallel to run all provisionging tasks in parallel on all hosts, which may cause downtime.
+control_center_next_gen_deployment_strategy: "{{deployment_strategy}}"
+
 ### Kafka Connect Replicator reconfiguration pattern. Set to parallel to reconfigure all hosts at once, which will cause downtime.
 kafka_connect_replicator_deployment_strategy: "{{deployment_strategy}}"
 
@@ -2803,8 +3008,36 @@ ksql_pause_rolling_deployment: "{{pause_rolling_deployment}}"
 ### Boolean to Pause Rolling Deployment after each Control Center Node starts up.
 control_center_pause_rolling_deployment: "{{pause_rolling_deployment}}"
 
+### Boolean to Pause Rolling Deployment after each Control Center Node starts up.
+control_center_next_gen_pause_rolling_deployment: "{{pause_rolling_deployment}}"
+
 ### Boolean to Pause Rolling Deployment after each Kafka Connect Replicator Node starts up.
 kafka_connect_replicator_pause_rolling_deployment: "{{pause_rolling_deployment}}"
+
+### Deployment strategy for USM Agent. Set to parallel to run all provisioning tasks in parallel on all hosts, which may cause downtime.
+usm_agent_deployment_strategy: "{{deployment_strategy}}"
+
+### Boolean to Pause Rolling Deployment after each USM Agent Node starts up.
+usm_agent_pause_rolling_deployment: "{{pause_rolling_deployment}}"
+
+### user for the user used to do healthcheck on Control Center Next Gen (prometheus)
+control_center_next_gen_dependency_prometheus_health_check_user: "{{control_center_next_gen_dependency_prometheus_basic_users.admin.principal}}"
+
+### Password for the user used to do healthcheck on Control Center Next Gen (prometheus)
+control_center_next_gen_dependency_prometheus_health_check_password: "{{control_center_next_gen_dependency_prometheus_basic_users.admin.password}}"
+
+### user for the user used to do healthcheck on Control Center Next Gen (prometheus)
+control_center_next_gen_dependency_alertmanager_user_for_prometheus: "{{control_center_next_gen_dependency_alertmanager_basic_users.admin.principal}}"
+
+### Password for the user used to do healthcheck on Control Center Next Gen (prometheus)
+control_center_next_gen_dependency_alertmanager_password_for_prometheus: "{{control_center_next_gen_dependency_alertmanager_basic_users.admin.password}}"
+
+
+### user for the user used to do healthcheck on Control Center Next Gen (prometheus)
+control_center_next_gen_dependency_alertmanager_health_check_user: "{{control_center_next_gen_dependency_alertmanager_basic_users.admin.principal}}"
+
+### Password for the user used to do healthcheck on Control Center Next Gen (prometheus)
+control_center_next_gen_dependency_alertmanager_health_check_password: "{{control_center_next_gen_dependency_alertmanager_basic_users.admin.password}}"
 
 
 ### Boolean to configure component to Confluent Cloud Kafka. Must also set ccloud_kafka_bootstrap_servers, ccloud_kafka_key, and ccloud_kafka_secret. zookeeper and kafka_broker groups should not be in inventory.
@@ -2836,3 +3069,130 @@ ccloud_schema_registry_secret: yyyyyy
 
 kafka_sasl_enabled_mechanisms: >-
   {{ (kafka_broker_sasl_enabled_mechanisms + kafka_controller_sasl_enabled_mechanisms) | unique if kraft_enabled|bool else kafka_broker_sasl_enabled_mechanisms }}
+
+### Number of retry attempts for Schema Registry API calls.
+schema_registry_retries: 30
+
+### Property required for password encoding in Schema Exporter and Importer.
+password_encoder_secret: ""
+
+# USM Agent Variables
+
+### Version of Confluent USM Agent to install
+confluent_usm_agent_package_version: 1.3.0
+
+confluent_usm_agent_goarch:
+  x86_64: "amd64"
+  aarch64: "arm64"
+
+confluent_usm_agent_full_package_version: "{{ confluent_usm_agent_package_version }}-{{confluent_usm_agent_goarch[ansible_architecture]}}"
+confluent_usm_agent_package_redhat_suffix: "{{ '-' + confluent_usm_agent_package_version }}"
+confluent_usm_agent_package_debian_suffix: "{{ '=' + confluent_usm_agent_package_version }}"
+
+usm_agent_packages:
+  - confluent-usm-agent
+
+### Use to copy files from control node to USM Agent hosts. Set to list of dictionaries with keys: source_path (full path of file on control node) and destination_path (full path to copy file to). Optionally specify directory_mode (default: '750') and file_mode (default: '640') to set directory and file permissions.
+usm_agent_copy_files: []
+
+### Boolean to enable health checks for USM Agent
+usm_agent_health_checks_enabled: "{{ health_checks_enabled }}"
+
+### USM Agent admin port
+usm_agent_admin_port: 9901
+
+### USM Agent controlplane port
+usm_agent_controlplane_port: 9999
+
+### USM Agent dataplane port
+usm_agent_dataplane_port: 10000
+
+### USM Agent listener monitoring port
+usm_agent_listener_monitoring_port: 9910
+
+### Boolean to enable basic authentication for communication between CP and USM Agent
+usm_agent_basic_auth_enabled: "false"
+
+### Boolean to enable TLS encryption for communication between CP and USM Agent
+usm_agent_ssl_enabled: "{{ ssl_enabled }}"
+
+### Boolean to enable mTLS Authentication for communication between CP and USM Agent
+usm_agent_ssl_mutual_auth_enabled: "{{ ssl_mutual_auth_enabled }}"
+
+### USM Agent basic users. Set to dictionary of users with keys: principal and password. The users defined here will be allowed to authenticate with USM Agent using basic authentication.
+usm_agent_basic_users:
+  admin:
+    principal: admin
+    password: admin-secret
+
+usm_agent_http_protocol: "{{ 'https' if usm_agent_ssl_enabled|bool else 'http' }}"
+
+usm_agent_url: "{{ (groups.get('usm_agent') if groups.get('usm_agent') else ['localhost']) | confluent.platform.resolve_and_format_hostnames(hostvars) | map('regex_replace', '^', usm_agent_http_protocol + '://') | map('regex_replace', '$', ':' + usm_agent_dataplane_port|string) | join(',') }}"
+
+### USM Agent client username - this is the username that will be used to authenticate with USM Agent using basic authentication by CP components.
+usm_agent_client_username: "user1"
+
+### USM Agent client password - this is the password that will be used to authenticate with USM Agent using basic authentication by CP components.
+usm_agent_client_password: "user1-secret"
+
+### Kafka Broker USM Agent username - this is the username that will be used to authenticate with USM Agent using basic authentication by Kafka Broker. Defaults to usm_agent_client_username.
+kafka_broker_usm_agent_username: "{{ usm_agent_client_username }}"
+
+### Kafka Broker USM Agent password - this is the password that will be used to authenticate with USM Agent using basic authentication by Kafka Broker. Defaults to usm_agent_client_password.
+kafka_broker_usm_agent_password: "{{ usm_agent_client_password }}"
+
+### Kafka Controller USM Agent username - this is the username that will be used to authenticate with USM Agent using basic authentication by Kafka Controller. Defaults to usm_agent_client_username.
+kafka_controller_usm_agent_username: "{{ usm_agent_client_username }}"
+
+### Kafka Controller USM Agent password - this is the password that will be used to authenticate with USM Agent using basic authentication by Kafka Controller. Defaults to usm_agent_client_password.
+kafka_controller_usm_agent_password: "{{ usm_agent_client_password }}"
+
+### Kafka Connect USM Agent username - this is the username that will be used to authenticate with USM Agent using basic authentication by Kafka Connect. Defaults to usm_agent_client_username.
+kafka_connect_usm_agent_username: "{{ usm_agent_client_username }}"
+
+### Kafka Connect USM Agent password - this is the password that will be used to authenticate with USM Agent using basic authentication by Kafka Connect. Defaults to usm_agent_client_password.
+kafka_connect_usm_agent_password: "{{ usm_agent_client_password }}"
+
+### USM Agent config prefix path. Defaults to {{ config_prefix }}/confluent/usm-agent.
+usm_agent_config_prefix: "{{ config_prefix }}/confluent/usm-agent"
+
+### Boolean to skip restarts for USM Agent. Defaults to {{ skip_restarts }}.
+usm_agent_skip_restarts: "{{ skip_restarts }}"
+
+usm_agent_truststore_path: "{% if ssl_provided_keystore_and_truststore_remote_src %}{{ssl_truststore_filepath}}{% else %}{{ ssl_file_dir_final }}/usm_agent.truststore.jks{% endif %}"
+usm_agent_keystore_path: "{% if ssl_provided_keystore_and_truststore_remote_src %}{{ssl_keystore_filepath}}{% else %}{{ ssl_file_dir_final }}/usm_agent.keystore.jks{% endif %}"
+usm_agent_truststore_storepass: "{{ ssl_truststore_password if ssl_keystore_and_truststore_custom_password|bool else 'confluenttruststorepass'}}"
+usm_agent_keystore_storepass: "{{ ssl_keystore_store_password if ssl_keystore_and_truststore_custom_password|bool else 'confluentkeystorestorepass'}}"
+usm_agent_keystore_keypass: "{{ ssl_keystore_key_password if ssl_provided_keystore_and_truststore|bool else usm_agent_keystore_storepass }}"
+usm_agent_key_password_file: "{{ ssl_file_dir_final }}/usm_agent_key_password.txt"
+usm_agent_ca_cert_path: "{{ ssl_file_dir_final }}/ca.crt"
+usm_agent_cert_path: "{{ ssl_file_dir_final }}/usm_agent.crt"
+usm_agent_key_path: "{{ ssl_file_dir_final }}/usm_agent.key"
+usm_agent_export_certs: "true"
+usm_agent_keytab_path: /etc/security/keytabs/usm_agent.keytab
+
+### USM Agent CCloud SSL trusted CA location. Defaults to '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem' if ansible_os_family is RedHat, otherwise '/etc/ssl/certs/ca-certificates.crt'.
+usm_agent_ccloud_ssl_trusted_ca_location: "{{ '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem' if ansible_os_family == 'RedHat' else '/etc/ssl/certs/ca-certificates.crt' }}"
+
+### USM Agent custom properties
+usm_agent_custom_properties: {}
+
+### Boolean to Enable Kafka Client Metrics for USM.
+usm_client_metrics_enabled: false
+
+### Unified Stream Manager configuration for remote Schema Registry connection
+unified_stream_manager:
+  schema_registry_endpoint: none
+  remote_context: ""
+  remote_authentication_type: basic
+  basic_username: none
+  basic_password: none
+
+### Time in seconds to wait before starting USM agent Health Checks.
+usm_agent_health_check_delay: 30
+
+### Boolean to enable schema importer and add the required properties to the schema registry
+enable_schema_importer: false
+
+### Boolean to enable schema exporter and add the required properties to the schema registry
+enable_schema_exporter: false
