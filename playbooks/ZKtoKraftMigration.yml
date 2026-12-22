@@ -163,6 +163,104 @@
         tasks_from: health_check.yml
       tags: health_check
 
+# Confirms PURE_DUAL_WRITE before announcing it and gates the irreversible finalize step.
+# Tagged for every path that reaches either, and runs on the same kafka_controller hosts as the
+# finalize plays, so any --limit that lets a controller be finalized also runs this check on it.
+# If it fails, any_errors_fatal stops the playbook before the plays below.
+# Reads the controller's view over Jolokia:
+#   ZkMigrationState       0=None, 1=Migration, 2=PreMigration, 3=PostMigration
+#   MigratingZkBrokerCount registered brokers still in ZooKeeper mode (fenced or not), must be 0
+#   ActiveBrokerCount      registered, unfenced brokers, must cover the whole kafka_broker group
+# groups['kafka_broker'] is not narrowed by --limit, so the expected count is the full inventory.
+- name: Verify all brokers run in KRaft mode
+  hosts: kafka_controller
+  tags: [migrate_to_kraft, migrate_to_pure_dual_write, finalize_migration]
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - import_role:
+        name: variables
+
+    - name: Verify all brokers run in KRaft mode
+      vars:
+        kraft_finalize_jolokia_url: "{{ 'https' if kafka_controller_jolokia_ssl_enabled|bool else 'http' }}://localhost:{{ kafka_controller_jolokia_port }}/jolokia/read/kafka.controller:type=KafkaController,name="
+        kraft_finalize_zk_migration_state: "{{ (kraft_finalize_state.content | from_json).value.Value | int }}"
+        kraft_finalize_expected_brokers: "{{ groups['kafka_broker'] | default([]) | length }}"
+      block:
+        - name: Fail if no brokers are defined in the inventory
+          fail:
+            msg: >-
+              ERROR: The kafka_broker group is empty. Cannot verify that all brokers run
+              in KRaft mode before finalizing the migration.
+          when: kraft_finalize_expected_brokers | int == 0
+
+        - name: Read ZkMigrationState from controller
+          uri:
+            url: "{{ kraft_finalize_jolokia_url }}ZkMigrationState"
+            validate_certs: false
+            return_content: true
+            status_code: 200
+            force_basic_auth: "{{ jolokia_auth_mode == 'basic' }}"
+            url_username: "{{ jolokia_user if jolokia_auth_mode == 'basic' else omit }}"
+            url_password: "{{ jolokia_password if jolokia_auth_mode == 'basic' else omit }}"
+          register: kraft_finalize_state
+          retries: "{{ kraft_finalize_check_retries }}"
+          delay: "{{ kraft_finalize_check_delay }}"
+          until: kraft_finalize_state.status | default(0) == 200
+          check_mode: false  # read-only; uri is skipped in check mode otherwise
+
+        - name: Fail if controller is not in migration mode
+          fail:
+            msg: >-
+              ERROR: Controller {{ inventory_hostname }} reports ZkMigrationState={{ kraft_finalize_zk_migration_state }}.
+              Reaching PURE_DUAL_WRITE or finalizing requires the cluster to be in dual-write mode (ZkMigrationState=1).
+          when: kraft_finalize_zk_migration_state | int not in [1, 3]
+
+        - name: Wait for all brokers to run in KRaft mode
+          uri:
+            url: "{{ kraft_finalize_jolokia_url }}{{ item }}"
+            validate_certs: false
+            return_content: true
+            status_code: 200
+            force_basic_auth: "{{ jolokia_auth_mode == 'basic' }}"
+            url_username: "{{ jolokia_user if jolokia_auth_mode == 'basic' else omit }}"
+            url_password: "{{ jolokia_password if jolokia_auth_mode == 'basic' else omit }}"
+          register: kraft_finalize_counts
+          loop:
+            - MigratingZkBrokerCount
+            - ActiveBrokerCount
+          retries: "{{ kraft_finalize_check_retries }}"
+          delay: "{{ kraft_finalize_check_delay }}"
+          until:
+            - kraft_finalize_counts.status | default(0) == 200
+            - >-
+              (kraft_finalize_counts.content | from_json).value.Value | int == 0
+              if item == 'MigratingZkBrokerCount' else
+              (kraft_finalize_counts.content | from_json).value.Value | int >= kraft_finalize_expected_brokers | int
+          failed_when: kraft_finalize_counts.status | default(0) != 200
+          check_mode: false  # read-only; uri is skipped in check mode otherwise
+          when: kraft_finalize_zk_migration_state | int == 1
+
+        - name: Fail if any broker is not running in KRaft mode
+          fail:
+            msg: |
+              ERROR: Not all brokers are running in KRaft mode, so the cluster is not in
+              PURE_DUAL_WRITE. Do not finalize: it would leave ZooKeeper-mode brokers behind
+              and cannot be undone.
+
+              Controller {{ inventory_hostname }} reports:
+                Brokers still in ZooKeeper mode (MigratingZkBrokerCount): {{ zk_brokers }} (must be 0)
+                Active brokers (ActiveBrokerCount): {{ active_brokers }} (must be at least {{ kraft_finalize_expected_brokers }}, the kafka_broker inventory size)
+
+              Run this playbook with --tags migrate_to_pure_dual_write (without --limit) so every
+              broker is restarted in KRaft mode, then re-run with --tags finalize_migration.
+          vars:
+            zk_brokers: "{{ (kraft_finalize_counts.results[0].content | from_json).value.Value | int }}"
+            active_brokers: "{{ (kraft_finalize_counts.results[1].content | from_json).value.Value | int }}"
+          when:
+            - kraft_finalize_zk_migration_state | int == 1
+            - zk_brokers | int != 0 or active_brokers | int < kraft_finalize_expected_brokers | int
+
 - name: Pure Dual Write Reached
   hosts: kafka_controller
   tags: migrate_to_pure_dual_write
@@ -177,26 +275,6 @@
           rollback_to_hybrid`. Run this playbook again with `--tags
           finalize_migration` to complete the migration (this step is
           irreversible).
-
-- name: Verify Cluster is in PURE_DUAL_WRITE Before Finalizing
-  hosts: localhost
-  gather_facts: true  # detection resolves kafka_broker.config_file, which needs ansible_os_family
-  tags: [migrate_to_kraft, finalize_migration]
-  tasks:
-    - import_role:
-        name: variables
-
-    - include_tasks: tasks/detect_migration_phase.yml
-
-    - name: Fail if cluster has not reached PURE_DUAL_WRITE
-      fail:
-        msg: |
-          ERROR: --tags finalize_migration requires the cluster to already be in
-          PURE_DUAL_WRITE. Current state: {{ migration_state }}
-
-          Run this playbook with --tags migrate_to_pure_dual_write first, then
-          re-run with --tags finalize_migration once you're done soak testing.
-      when: migration_state != "PURE_DUAL_WRITE"
 
 - name: Take Controllers out of migration mode
   hosts: kafka_controller

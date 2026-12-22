@@ -267,13 +267,13 @@ Description: Alias for `migrate_to_dual_write`. Recommended name when using the 
 
 ### Tag - migrate_to_pure_dual_write
 
-Description: From Dual Write mode, migrates all brokers to KRaft (`process.roles=broker`) without touching the controllers. Cluster reaches PURE_DUAL_WRITE: KRaft is the source of truth and no ZooKeeper-mode brokers remain, but the migration is still rollback-able (`KRaftToZKRollback.yml --tags rollback_to_hybrid`). This is the phase to soak test/validate the cluster as if it were fully KRaft, before finalizing.
+Description: From Dual Write mode, migrates all brokers to KRaft (`process.roles=broker`) without touching the controllers. Cluster reaches PURE_DUAL_WRITE: KRaft is the source of truth and no ZooKeeper-mode brokers remain, but the migration is still rollback-able (`KRaftToZKRollback.yml --tags rollback_to_hybrid`). This is the phase to soak test/validate the cluster as if it were fully KRaft, before finalizing. After the broker restarts, the controllers confirm over Jolokia that every broker runs in KRaft mode (the same check as `finalize_migration`) before reporting PURE_DUAL_WRITE.
 
 ***
 
 ### Tag - finalize_migration
 
-Description: From PURE_DUAL_WRITE, takes the controllers out of migration mode and completes the migration. This step is irreversible - only run it once you're done soak testing in PURE_DUAL_WRITE.
+Description: From PURE_DUAL_WRITE, takes the controllers out of migration mode and completes the migration. This step is irreversible - only run it once you're done soak testing in PURE_DUAL_WRITE. Before changing any controller, each controller checks over Jolokia that no broker is still running in ZooKeeper mode (`MigratingZkBrokerCount` is 0) and that every broker in the `kafka_broker` inventory group is active (`ActiveBrokerCount`); the run fails otherwise. The check runs on the same controller hosts that are about to be finalized, so it applies even with `--limit`.
 
 ***
 
