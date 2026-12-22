@@ -32,6 +32,8 @@ Kafka Connect Confluent Hub Plugins logic (Installs jcustenborder/kafka-connect-
 
 Custom log dirs for all components.
 
+USM Agent Basic Auth
+
 
 
 Runs Zookeeper by default, KRaft via `--env-file molecule/kraft.yml` (see docs/HOW_TO_TEST.md).
@@ -112,7 +114,7 @@ Validates that FIPS is in use in OpenSSL.
 
 #### Scenario archive-plain-ubuntu test's the following:
 
-Archive Installation of Confluent Platform on Ubuntu2204.
+Archive Installation of Confluent Platform on Ubuntu2404.
 
 SASL Plain protocol.
 
@@ -121,6 +123,8 @@ SSL Enabled.
 Kafka Connect Confluent Hub Plugins logic (Installs jcustenborder/kafka-connect-spooldir:2.0.43).
 
 Custom log dirs for all components.
+
+USM Agent Authentication Configuration - BASIC + TLS AUTHENTICATION with self signed certs.
 
 #### Scenario archive-plain-ubuntu verify test's the following:
 
@@ -143,6 +147,8 @@ SASL SCRAM protocol.
 TLS Enabled.
 
 Custom Archive owner.
+
+USM Agent Authentication Configuration - BASIC + TLS AUTHENTICATION with self signed certs.
 
 #### Scenario archive-scram-rhel verify test's the following:
 
@@ -193,6 +199,8 @@ brokers (broker4, broker5) in the converge phase and verifies they join.
 Installation of Confluent Platform on RHEL8.
 
 MTLS enabled.
+
+USM Agent Authentication Configuration - MTLS AUTHENTICATION with self signed certs.
 
 #### Scenario broker-scale-up verify test's the following:
 
@@ -286,6 +294,8 @@ Custom log appender path on each component.
 
 Zookeeper, Controller and Broker co-located while migration
 
+USM Agent Authentication Configuration - NO AUTHENTICATION
+
 #### Scenario custom-user-plaintext-rhel verify test's the following:
 
 Creates custom user for Zookeeper.
@@ -344,6 +354,8 @@ TLS Enabled with custom certs.
 
 Kerberos enabled.
 
+USM Agent Authentication Configuration - BASIC + TLS AUTHENTICATION with custom certs.
+
 #### Scenario kerberos-customcerts-rhel verify test's the following:
 
 Validates that Kerberos is enabled across all components.
@@ -361,6 +373,10 @@ Installation of Confluent Platform on Oracle Linux 9.
 Kerberos enabled with custom client config path
 
 Creates a Connector in Connect cluster
+
+Keytabs are managed externally (kerberos_copy_keytab: false), placed on the hosts by prepare.yml
+
+USM Agent Authentication Configuration - BASIC AUTHENTICATION
 
 
 
@@ -381,6 +397,8 @@ Validates that Kerberos is enabled across all components.
 Validates that SASL SSL Plaintext is enabled across all components.
 
 Validates that Connector is running
+
+Validates the externally placed keytabs were not re-copied by cp-ansible (kerberos_copy_keytab: false)
 
 Validates the rootless systemd --user lifecycle: nothing ran as root, the deploy user has no
 
@@ -495,6 +513,8 @@ RBAC over mTLS enabled.
 Centralized MDS.
 
 File based login to C3 using overrides.
+
+USM Agent Authentication Configuration - MTLS AUTHENTICATION with custom certs.
 
 #### Scenario mini-setup-ext-mds-mtls verify test's the following:
 
@@ -906,7 +926,7 @@ Validates that FIPS is in use in OpenSSL.
 
 #### Scenario mtls-java8-ubuntu test's the following:
 
-Installation of Confluent Platform on Ubuntu1804.
+Installation of Confluent Platform on Ubuntu2404.
 
 MTLS enabled.
 
@@ -922,7 +942,7 @@ Validates that Java 11 is in use.
 
 #### Scenario mtls-ubuntu test's the following:
 
-Installation of Confluent Platform on Ubuntu2204.
+Installation of Confluent Platform on Ubuntu2404.
 
 MTLS enabled.
 
@@ -1038,7 +1058,7 @@ Validates that Java 11 is in use.
 
 #### Scenario oauth-mtls-ubuntu-acl test's the following:
 
-Installation of Confluent Platform on Ubuntu2204.
+Installation of Confluent Platform on Ubuntu2404.
 
 MTLS enabled.
 
@@ -1053,6 +1073,62 @@ Validates mapping rules for ACLs.
 Validates ACL users.
 
 Validated ACL creation.
+
+***
+
+### molecule/oauth-plain-archive
+
+#### Scenario oauth-plain-archive test's the following:
+
+Installation of Confluent Platform on RHEL9.
+
+SASL Plain enabled.
+
+Control Plane listener enabled.
+
+Kafka Connect Confluent Hub Plugins logic (Installs jcustenborder/kafka-connect-spooldir:2.0.43).
+
+Custom Service Unit overrides.
+
+Custom log4j appender names.
+
+#### Scenario oauth-plain-archive verify test's the following:
+
+Validates that custom log4j appenders are present on each component.
+
+Validates that Service Description has been overridden.
+
+Validates that SASL Plaintext protocol is set across components.
+
+Validates that Connectors are present on Kafka Connect.
+
+***
+
+### molecule/oauth-plain-debian12
+
+#### Scenario oauth-plain-debian12 test's the following:
+
+Installation of Confluent Platform on Debian12.
+
+SASL Plain enabled.
+
+Control Plane listener enabled.
+
+Kafka Connect Confluent Hub Plugins logic (Installs jcustenborder/kafka-connect-spooldir:2.0.43).
+
+Custom Service Unit overrides.
+
+Custom log4j appender names.
+
+#### Scenario oauth-plain-debian12 verify test's the following:
+
+Validates that custom log4j appenders are present on each component.
+
+Validates that Service Description has been overridden.
+
+Validates that SASL Plaintext protocol is set across components.
+
+Validates that Connectors are present on Kafka Connect.
 
 ***
 
@@ -1192,7 +1268,7 @@ Validates that all components on Cluster2 are pointing to the MDS on Cluster1.
 
 #### Scenario oauth-rbac-mtls-provided-ubuntu test's the following:
 
-Installs Confluent Platform Cluster on Ubuntu2204.
+Installs Confluent Platform Cluster on Ubuntu2404.
 
 RBAC enabled.
 
@@ -1444,7 +1520,7 @@ Validates client packages.
 
 #### Scenario rbac-kafka-connect-replicator-kerberos-mtls-custom-ubuntu test's the following:
 
-Installation of Confluent Platform on Ubuntu2204.
+Installation of Confluent Platform on Ubuntu2404.
 
 RBAC Enabled.
 
@@ -1640,7 +1716,7 @@ Validates that FIPS is in use on both clusters.
 
 #### Scenario rbac-mds-mtls-existing-keystore-truststore-ubuntu test's the following:
 
-Installs Confluent Platform Cluster on Ubuntu2204.
+Installs Confluent Platform Cluster on Ubuntu2404.
 
 RBAC enabled.
 
@@ -1931,6 +2007,76 @@ being skipped when regenerate_masterkey was false on a fresh host).
 Asserts the customer-supplied master key reached every component
 
 (controller + all brokers) and that secrets protection took effect.
+
+***
+
+### molecule/sr-switchover-cp-to-cc-ldap-mtls
+
+#### Scenario sr-switchover-cp-to-cc-ldap-mtls test's the following:
+
+SR Automation Workflow Testing - LDAP/RBAC + mTLS
+
+Tests SR automation features with LDAP authentication, RBAC authorization, and mTLS
+
+Enterprise directory + certificate authentication scenario
+
+#### Scenario sr-switchover-cp-to-cc-ldap-mtls verify test's the following:
+
+SR Automation Workflow Verification - LDAP/RBAC + mTLS
+
+Includes base verification and adds LDAP + mTLS specific checks
+
+***
+
+### molecule/sr-switchover-cp-to-cc-mtls
+
+#### Scenario sr-switchover-cp-to-cc-mtls test's the following:
+
+Schema Registry Automation Workflow Testing Configuration
+
+Tests SR automation features including exporters, importers, and switchover workflow
+
+Uses multiple SR instances to simulate CP SR -> CC SR automation
+
+#### Scenario sr-switchover-cp-to-cc-mtls verify test's the following:
+
+SR Automation Workflow Verification
+
+***
+
+### molecule/sr-switchover-cp-to-cc-oauth-rbac
+
+#### Scenario sr-switchover-cp-to-cc-oauth-rbac test's the following:
+
+SR Automation Workflow Testing - OAuth + RBAC
+
+Tests SR automation features with OAuth authentication and RBAC authorization
+
+Modern enterprise authentication scenario
+
+#### Scenario sr-switchover-cp-to-cc-oauth-rbac verify test's the following:
+
+SR Automation Workflow Verification - OAuth + RBAC
+
+Includes base verification and adds OAuth + RBAC specific checks
+
+***
+
+### molecule/sr-switchover-cp-to-cc-plaintext
+
+#### Scenario sr-switchover-cp-to-cc-plaintext test's the following:
+
+SR Automation Workflow Testing - Plaintext/No Auth
+
+Tests SR automation features with no security/authentication
+
+Simplest baseline scenario for automation workflow testing
+
+#### Scenario sr-switchover-cp-to-cc-plaintext verify test's the following:
+
+SR Automation Workflow Verification - Plaintext/No Auth
+
+Includes base verification and adds plaintext-specific checks
 
 ***
 

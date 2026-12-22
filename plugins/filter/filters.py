@@ -1,4 +1,7 @@
 import re
+import ipaddress
+import hashlib
+import base64
 import functools
 import linecache
 import traceback
@@ -63,8 +66,38 @@ class FilterModule(object):
             'client_properties': self.client_properties,
             'c3_connect_properties': self.c3_connect_properties,
             'c3_ksql_properties': self.c3_ksql_properties,
-            'resolve_principal': self.resolve_principal
+            'resolve_principal': self.resolve_principal,
+            'is_ipv6': self.is_ipv6,
+            'format_hostname': self.format_hostname,
+            'resolve_and_format_hostname': self.resolve_and_format_hostname,
+            'resolve_and_format_hostnames': self.resolve_and_format_hostnames,
+            'c3_generate_salt_and_hash': self.c3_generate_salt_and_hash,
+            'prometheus_client_properties': self.prometheus_client_properties,
+            'alertmanager_client_properties': self.alertmanager_client_properties,
+            'usm_sha1_password_hash': self.usm_sha1_password_hash,
+            'schema_registry_extension_classes': self.schema_registry_extension_classes
         }
+
+    def resolve_and_format_hostname(self, hosts_hostvars_dict):
+        return self.format_hostname(self.resolve_hostname(hosts_hostvars_dict))
+
+    def resolve_and_format_hostnames(self, hosts, hostvars_dict):
+        hostnames = self.resolve_hostnames(hosts, hostvars_dict)
+        formatted_hostnames = []
+        for hostname in hostnames:
+            formatted_hostnames.append(self.format_hostname(hostname))
+        return formatted_hostnames
+
+    def is_ipv6(self, address):
+        try:
+            return isinstance(ipaddress.ip_address(address), ipaddress.IPv6Address)
+        except ValueError:
+            return False
+
+    def format_hostname(self, hostname):
+        if self.is_ipv6(hostname):
+            return f"[{hostname}]"
+        return hostname
 
     def normalize_sasl_protocol(self, protocols):
         # Returns a list of standardized values for sasl mechanism strings
@@ -452,7 +485,9 @@ class FilterModule(object):
                         protocol = 'https'
                     else:
                         protocol = 'http'
-                    urls.append(protocol + '://' + self.resolve_hostname(hostvars[host]) + ':' + str(hostvars[host].get('kafka_connect_rest_port', port)))
+                    urls.append(protocol + '://' +
+                                self.resolve_and_format_hostname(hostvars[host]) +
+                                ':' + str(hostvars[host].get('kafka_connect_rest_port', port)))
 
                 final_dict['confluent.controlcenter.connect.' + group_id + '.cluster'] = ','.join(urls)
 
@@ -477,7 +512,8 @@ class FilterModule(object):
         return final_dict
 
     def c3_ksql_properties(self, ksql_group_list, groups, hostvars, ssl_enabled, http_protocol, port,
-                           truststore_path, truststore_storepass, keystore_path, keystore_storepass, keystore_keypass):
+                           truststore_path, truststore_storepass, keystore_path, keystore_storepass, keystore_keypass,
+                           oauth_enabled, rbac_enabled, oauth_user, oauth_password, oauth_groups_scope, idp_self_signed):
         # For c3's ksql properties, inputs a list of ansible groups of ksql hosts, as well as their ssl settings
         # Outputs a properties dictionary with properties necessary to connect to each ksql group
         # Other inputs help fill out the properties
@@ -492,19 +528,36 @@ class FilterModule(object):
                         protocol = 'https'
                     else:
                         protocol = 'http'
-                    urls.append(protocol + '://' + self.resolve_hostname(hostvars[host]) + ':' + str(hostvars[host].get('ksql_listener_port', port)))
-                    advertised_urls.append(protocol + '://' + hostvars[host].get('ksql_advertised_listener_hostname', self.resolve_hostname(hostvars[host])) +
-                                           ':' + str(hostvars[host].get('ksql_listener_port', port)))
+                    urls.append(protocol + '://' + self.resolve_and_format_hostname(hostvars[host]) +
+                                ':' + str(hostvars[host].get('ksql_listener_port', port)))
+                    advertised_urls.append(
+                        protocol + '://' +
+                        hostvars[host].get('ksql_advertised_listener_hostname',
+                                           self.resolve_and_format_hostname(hostvars[host])) +
+                        ':' + str(hostvars[host].get('ksql_listener_port', port))
+                    )
 
                 final_dict['confluent.controlcenter.ksql.' + ansible_group + '.url'] = ','.join(urls)
                 final_dict['confluent.controlcenter.ksql.' + ansible_group + '.advertised.url'] = ','.join(advertised_urls)
+                delegate_host = hostvars[groups[ansible_group][0]]
 
-                if hostvars[groups[ansible_group][0]].get('ksql_ssl_enabled', ssl_enabled):
+                if delegate_host.get('ksql_ssl_enabled', ssl_enabled):
                     final_dict['confluent.controlcenter.ksql.' + ansible_group + '.ssl.truststore.location'] = truststore_path
                     final_dict['confluent.controlcenter.ksql.' + ansible_group + '.ssl.truststore.password'] = str(truststore_storepass)
                     final_dict['confluent.controlcenter.ksql.' + ansible_group + '.ssl.keystore.location'] = keystore_path
                     final_dict['confluent.controlcenter.ksql.' + ansible_group + '.ssl.keystore.password'] = str(keystore_storepass)
                     final_dict['confluent.controlcenter.ksql.' + ansible_group + '.ssl.key.password'] = str(keystore_keypass)
+
+                if delegate_host.get('ksql_oauth_enabled', oauth_enabled) and not rbac_enabled:
+                    final_dict['confluent.controlcenter.ksql.' + ansible_group + '.oauthbearer.login.client.id'] = oauth_user
+                    final_dict['confluent.controlcenter.ksql.' + ansible_group + '.oauthbearer.login.client.secret'] = oauth_password
+
+                if delegate_host.get('ksql_oauth_enabled', oauth_enabled) and not rbac_enabled and oauth_groups_scope != 'none':
+                    final_dict['confluent.controlcenter.ksql.' + ansible_group + '.oauthbearer.login.oauth.scope'] = oauth_groups_scope
+
+                if delegate_host.get('ksql_oauth_enabled', oauth_enabled) and not rbac_enabled and idp_self_signed:
+                    final_dict['confluent.controlcenter.ksql.' + ansible_group + '.ssl.truststore.location'] = truststore_path
+                    final_dict['confluent.controlcenter.ksql.' + ansible_group + '.ssl.truststore.password'] = truststore_storepass
 
         return final_dict
 
@@ -559,3 +612,148 @@ class FilterModule(object):
                 # Remaining rules in the list are ignored when match is found
                 break
         return principal_mapping_value
+
+    def c3_generate_salt_and_hash(self, users_dict):
+        import getpass
+        import bcrypt
+        username_with_hashed_passwords = {}
+        for user in users_dict:
+            if users_dict[user].get('principal') and users_dict[user].get('password'):
+                username_with_hashed_passwords[users_dict[user]['principal']] = bcrypt.hashpw(
+                    users_dict[user].get('password').encode("utf-8"), bcrypt.gensalt()
+                ).decode()
+        return username_with_hashed_passwords
+
+    def _dependency_client_properties(self, config_prefix, ssl_enabled, truststore_path, truststore_storepass,
+                                      keystore_path, keystore_storepass, keystore_keypass,
+                                      basic_auth_enabled, basic_auth_user_info, mtls_enabled,
+                                      service_name):
+        """
+        Common helper function to generate client properties for Control Center Next Gen dependencies.
+        Args:
+            config_prefix: The configuration prefix (e.g., 'confluent.controlcenter.prometheus.' or 'confluent.controlcenter.alertmanager.')
+        """
+        final_dict = {}
+
+        # SSL/TLS properties
+        if ssl_enabled:
+            final_dict[config_prefix + 'ssl.truststore.location'] = truststore_path
+            final_dict[config_prefix + 'ssl.truststore.password'] = str(truststore_storepass)
+            final_dict[config_prefix + 'alias.name'] = service_name
+
+            # mTLS properties
+            if mtls_enabled:
+                final_dict[config_prefix + 'ssl.keystore.location'] = keystore_path
+                final_dict[config_prefix + 'ssl.keystore.password'] = str(keystore_storepass)
+                final_dict[config_prefix + 'ssl.key.password'] = str(keystore_keypass)
+
+        # Basic authentication
+        if basic_auth_enabled:
+            final_dict[config_prefix + 'basic.auth.user.info'] = basic_auth_user_info
+
+        return final_dict
+
+    def prometheus_client_properties(self, ssl_enabled, truststore_path, truststore_storepass,
+                                     keystore_path, keystore_storepass, keystore_keypass,
+                                     basic_auth_enabled, basic_auth_user_info, mtls_enabled,
+                                     service_name):
+        """
+        Generate Prometheus client properties for Control Center Next Gen.
+        Uses the same logic as client_properties filter but with Prometheus-specific prefixes.
+        Args:
+            ssl_enabled: The input from the pipe operator (boolean indicating if SSL is enabled).
+        """
+        return self._dependency_client_properties(
+            'confluent.controlcenter.prometheus.',
+            ssl_enabled, truststore_path, truststore_storepass,
+            keystore_path, keystore_storepass, keystore_keypass,
+            basic_auth_enabled, basic_auth_user_info, mtls_enabled,
+            service_name
+        )
+
+    def alertmanager_client_properties(self, ssl_enabled, truststore_path, truststore_storepass,
+                                       keystore_path, keystore_storepass, keystore_keypass,
+                                       basic_auth_enabled, basic_auth_user_info, mtls_enabled,
+                                       service_name):
+        """
+        Generate Alertmanager client properties for Control Center Next Gen.
+        Uses the same logic as client_properties filter but with Alertmanager-specific prefixes.
+        Args:
+            ssl_enabled: The input from the pipe operator (boolean indicating if SSL is enabled).
+        """
+        return self._dependency_client_properties(
+            'confluent.controlcenter.alertmanager.',
+            ssl_enabled, truststore_path, truststore_storepass,
+            keystore_path, keystore_storepass, keystore_keypass,
+            basic_auth_enabled, basic_auth_user_info, mtls_enabled,
+            service_name
+        )
+
+    def usm_sha1_password_hash(self, password):
+        """
+        Generates a SHA1 hash of the provided password in the format required for USM agent basic auth.
+        Returns the hash in base64 format with {SHA} prefix.
+
+        Args:
+            password (str): The plain text password to hash
+
+        Returns:
+            str: The SHA1 hash in format {SHA}base64_hash
+        """
+        if not password:
+            return ''
+
+        # Generate SHA1 hash
+        sha1_hash = hashlib.sha1(password.encode('utf-8')).digest()
+
+        # Encode to base64
+        base64_hash = base64.b64encode(sha1_hash).decode('utf-8')
+
+        # Return in format required for basic auth: {SHA}base64_hash
+        return f"{{SHA}}{base64_hash}"
+
+    def combine_enabled_values(self, config_dict):
+        """
+        Combines values from multiple enabled configurations into a comma-separated string.
+
+        Args:
+            config_dict (dict): Dictionary where keys are feature names and values are lists
+                               of [enabled_condition, value_to_include]
+
+        Returns:
+            str: Comma-separated list of values for enabled features
+        """
+        if not isinstance(config_dict, dict):
+            return ''
+
+        enabled_values = []
+
+        for config in config_dict.values():
+            if not isinstance(config, (list, tuple)) or len(config) != 2:
+                raise ValueError(f"Malformed config entry: {config}")
+
+            enabled = config[0]
+            value = config[1]
+
+            # Convert string boolean values to actual booleans
+            if isinstance(enabled, str):
+                enabled = enabled.lower() in ('true', 'yes', '1')
+
+            # Add value if feature is enabled
+            if enabled and value and value.strip():
+                enabled_values.append(value.strip())
+
+        return ','.join(enabled_values)
+
+    def schema_registry_extension_classes(self, rbac_enabled, schema_exporters_defined, schema_importers_defined, usm_enabled):
+        """
+        Generates comma-separated list of Schema Registry resource extension classes based on enabled features.
+        """
+        extensions_dict = {
+            'rbac': [rbac_enabled, 'io.confluent.kafka.schemaregistry.security.SchemaRegistrySecurityResourceExtension'],
+            'schema_exporter': [schema_exporters_defined, 'io.confluent.schema.exporter.SchemaExporterResourceExtension'],
+            'schema_importer': [schema_importers_defined, 'io.confluent.schema.importer.SchemaImporterResourceExtension'],
+            'dek_registry': [schema_importers_defined, 'io.confluent.dekregistry.DekRegistryResourceExtension'],
+            'usm_sr': [usm_enabled, 'io.confluent.schema.registry.usm.UsmSchemaRegistryExtension'],
+        }
+        return self.combine_enabled_values(extensions_dict)

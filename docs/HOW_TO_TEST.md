@@ -5,7 +5,7 @@ CP-Ansible is tested with [Molecule](https://molecule.readthedocs.io/en/latest/)
 ## Who this guide is for
 
 - **External contributors:** before you open a pull request, run the two sanity scenarios below on your machine and make sure both pass. The maintainers run the full test suite on your pull request, so you do not need to run every scenario yourself.
-- **Internal engineering team:** you can run any scenario in the internal CI pipeline. For local testing, you can follow the guide below. Local runs are only for basic sanity testing. Run the entire test suite in CI to make sure your change works end to end.
+- **Internal engineering team:** you can run any scenario, including the USM Agent ones, in the internal CI pipeline. For local testing, you can follow the guide below. Local runs are only for basic sanity testing. Run the entire test suite in CI to make sure your change works end to end.
 
 ## Sanity scenarios
 
@@ -13,8 +13,8 @@ External contributors run these two scenarios before opening a pull request:
 
 | Scenario | What it covers | Containers |
 | --- | --- | --- |
-| `archive-plain-debian` | A basic secured cluster with every component, including Control Center. SASL PLAIN over TLS, archive install, rootless (non-root) install. | 8 |
-| `mini-setup-out-ldap-in-mtls` | Most of the playbook: every component with RBAC, mTLS between components, LDAP for clients, and LDAP login to Control Center. | 13 |
+| `archive-plain-debian` | A basic secured cluster with every component, including Control Center and Control Center Next Gen. SASL PLAIN over TLS, archive install, rootless (non-root) install. | 9 |
+| `mini-setup-out-ldap-in-mtls` | Most of the playbook: every component with RBAC, mTLS between components, LDAP for clients, and LDAP login to Control Center. | 14 |
 
 Follow the steps below in order.
 
@@ -43,8 +43,8 @@ Docker needs enough resources for the scenario you run:
 
 | Scenario | Memory for Docker | CPUs | Free disk space |
 | --- | --- | --- | --- |
-| `archive-plain-debian` | 14 GB | 4 | 30 GB |
-| `mini-setup-out-ldap-in-mtls` | 22 GB | 6 | 40 GB |
+| `archive-plain-debian` | 16 GB | 4 | 30 GB |
+| `mini-setup-out-ldap-in-mtls` | 24 GB | 6 | 40 GB |
 
 ## 2. Get the code
 
@@ -84,13 +84,16 @@ It should show `molecule 4.0.1` and `docker:2.1.0`.
 
 ```
 export VERSION=8.4.0
+export C3_VERSION=2.1.0
 ```
 
-`VERSION` is the Confluent Platform version.
+`VERSION` is the Confluent Platform version. `C3_VERSION` is the Control Center version.
 
-To test another version, check that it works with this branch:
+To test other versions, check which ones work together:
 
 - CP-Ansible and Confluent Platform: [General requirements](https://docs.confluent.io/ansible/current/ansible-requirements.html#general-requirements)
+- CP-Ansible and Control Center: [USM and Control Center version compatibility](https://docs.confluent.io/ansible/current/ansible-requirements.html#usm-and-c3-long-version-compatibility)
+- Control Center and Confluent Platform: [Control Center System Requirements and Compatibility](https://docs.confluent.io/control-center/current/installation/system-requirements.html)
 
 On an arm64 machine, also run:
 
@@ -110,7 +113,8 @@ export DOCKER_HOST=$(docker context inspect --format '{{.Endpoints.docker.Host}}
 
 ```
 molecule test -s archive-plain-debian -- \
-  -e confluent_package_version=$VERSION
+  -e confluent_package_version=$VERSION \
+  -e confluent_control_center_next_gen_package_version=$C3_VERSION
 ```
 
 This creates the containers, runs CP-Ansible, runs the checks, and removes the containers. The first run takes a while (often 20 to 40 minutes) because Docker builds the images and downloads Confluent Platform.
@@ -119,20 +123,23 @@ The scenario passed if the command ends without an error. If it fails, see [Debu
 
 ## 6. Run the second sanity scenario
 
-`mini-setup-out-ldap-in-mtls` installs Confluent Platform from an archive file that must be in the scenario folder.
+`mini-setup-out-ldap-in-mtls` installs Confluent Platform and Control Center from archive files that must be in the scenario folder.
 
-1. Download the archive once into a cache folder. It is large (about 1.4 GB):
+1. Download the archives once into a cache folder. They are large (about 1.4 GB for Confluent Platform and 0.9 GB for Control Center):
 
     ```
     mkdir -p ~/cp-ansible-dev/archives
     cd ~/cp-ansible-dev/archives
     curl -fLO "https://packages.confluent.io/archive/${VERSION%.*}/confluent-${VERSION}.tar.gz"
+    C3_MINOR=${C3_VERSION%.*}
+    if [[ "$(printf '%s\n' 2.7 "$C3_MINOR" | sort -V | head -n1)" == "2.7" ]]; then C3_DIR="archive/$C3_MINOR"; else C3_DIR="archive"; fi
+    curl -fLO "https://packages.confluent.io/confluent-control-center-next-gen/${C3_DIR}/confluent-control-center-next-gen-${C3_VERSION}.tar.gz"
     cd ~/cp-ansible-dev/ansible_collections/confluent/platform
     ```
 
-    If curl fails with `404`, that version is not released yet. Set `VERSION` to a released version and try again.
+    If curl fails with `404`, that version is not released yet. Set `VERSION` or `C3_VERSION` to a released version and try again.
 
-2. Link the archive into the scenario folder. Git ignores them, so they do not show up in `git status`:
+2. Link the archives into the scenario folder. Git ignores them, so they do not show up in `git status`:
 
     ```
     ln -sf ~/cp-ansible-dev/archives/*.tar.gz molecule/mini-setup-out-ldap-in-mtls/
@@ -142,23 +149,24 @@ The scenario passed if the command ends without an error. If it fails, see [Debu
 
     ```
     molecule test -s mini-setup-out-ldap-in-mtls -- \
-      -e confluent_package_version=$VERSION
+      -e confluent_package_version=$VERSION \
+      -e confluent_control_center_next_gen_package_version=$C3_VERSION
     ```
 
-4. After the scenario passes, remove the link and the downloaded archive:
+4. After the scenario passes, remove the links and the downloaded archives:
 
     ```
     rm -f molecule/mini-setup-out-ldap-in-mtls/*.tar.gz
     rm -rf ~/cp-ansible-dev/archives
     ```
 
-    If you plan to run the scenario again soon with the same versions, skip this step so you do not have to download the archive again.
+    If you plan to run the scenario again soon with the same versions, skip this step so you do not have to download the archives again.
 
 ## 7. Open your pull request
 
 This step is for external contributors.
 
-In the pull request description, confirm that both sanity scenarios passed, and include the Confluent Platform version you tested with. The maintainers then run the full test suite, including the scenarios that cannot run outside Confluent, and post the results on the pull request.
+In the pull request description, confirm that both sanity scenarios passed, and include the Confluent Platform and Control Center versions you tested with. The maintainers then run the full test suite, including the scenarios that cannot run outside Confluent, and post the results on the pull request.
 
 ## Debugging a failing scenario
 
@@ -166,7 +174,8 @@ In the pull request description, confirm that both sanity scenarios passed, and 
 
 ```
 molecule test -s <scenario> --destroy=never -- \
-  -e confluent_package_version=$VERSION
+  -e confluent_package_version=$VERSION \
+  -e confluent_control_center_next_gen_package_version=$C3_VERSION
 ```
 
 Then:
@@ -181,7 +190,8 @@ Then:
 
     ```
     molecule converge -s <scenario> -- \
-      -e confluent_package_version=$VERSION
+      -e confluent_package_version=$VERSION \
+      -e confluent_control_center_next_gen_package_version=$C3_VERSION
     ```
 
 - When you are done, remove the containers:
@@ -200,6 +210,7 @@ Run these again before you use `molecule`:
 cd ~/cp-ansible-dev/ansible_collections/confluent/platform
 source ~/cp-ansible-dev/venv/bin/activate
 export VERSION=8.4.0
+export C3_VERSION=2.1.0
 export DOCKER_HOST=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
 ```
 
@@ -209,7 +220,7 @@ On arm64 machines, also run `export ARCHITECTURE=arm64 ARCHITECTURE_SHORTHAND=aa
 
 **External contributors:** you only need to run the two sanity scenarios above before you submit your pull request. The maintainers run all the other scenarios to make sure your change does not break existing functionality.
 
-**Note:** Some scenarios cannot run outside Confluent. For example, the FIPS scenarios need a FIPS-enabled host. Other scenarios have similar limitations.
+**Note:** Some scenarios cannot run outside Confluent. The USM Agent scenarios use a mock image that is not public, and the FIPS scenarios need a FIPS-enabled host. Other scenarios have similar limitations.
 
 **Internal engineering team:** the local runs in this guide are only for basic sanity testing. Run the entire test suite in the internal CI pipeline to make sure your change works end to end.
 
@@ -235,7 +246,7 @@ More on Molecule scenarios: https://molecule.readthedocs.io/en/latest/getting-st
 
 ### `Could not find or access '.../confluent-<version>.tar.gz'`
 
-The archive is not in the scenario folder, or its version does not match `VERSION`. Repeat step 6 for the current version.
+The archive is not in the scenario folder, or its version does not match `VERSION` or `C3_VERSION`. Repeat step 6 for the current versions.
 
 ### Molecule cannot connect to Docker
 

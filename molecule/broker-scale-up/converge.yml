@@ -43,24 +43,24 @@
           - 'not " 5" in zk_output.stdout'
       when: not kraft_mode|bool
 
-    - name: Get broker ID's
+    - name: Get number of brokers in quorum
       shell: >
-          {{ binary_base_path }}/bin/kafka-metadata-quorum --command-config /opt/confluent/etc/kafka/client.properties --bootstrap-server kafka-broker1:9091 describe --status | grep CurrentObservers | awk '{print $NF}'
-      register: quorum_output
+          {{ binary_base_path }}/bin/kafka-metadata-quorum --command-config /opt/confluent/etc/kafka/client.properties --bootstrap-server kafka-broker1:9091 describe --status | grep -oP '(?<=CurrentObservers:).*' | jq length
+      register: broker_cnt
       when: kraft_mode|bool
 
-    - name: Verify broker4 and broker5 not in the output
+    - name: Debug qourum output
+      debug:
+        var: broker_cnt
+
+    - name: Verify there are 3 brokers only
       assert:
         that:
-          - "'1' in quorum_output.stdout"
-          - "'2' in quorum_output.stdout"
-          - "'3' in quorum_output.stdout"
-          - "not '4' in quorum_output.stdout"
-          - "not '5' in quorum_output.stdout"
+          - broker_cnt.stdout == "3"
       when: kraft_mode|bool
 
-- name: Verify New brokers are not there in control-center properties
-  hosts: control_center
+- name: Verify New brokers are not there in control-center-next-gen properties
+  hosts: control_center_next_gen
   gather_facts: false
   tasks:
     - name: Check line brokers list - Exact Match should have new brokers as well

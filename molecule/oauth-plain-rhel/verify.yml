@@ -118,6 +118,9 @@
         property: default.api.timeout.ms
         expected_value: "40000"
 
+- name: Verify - USM Client Metrics
+  import_playbook: ../verify_usm_client_metrics.yml
+
 - name: Verify - schema_registry
   hosts: schema_registry
   gather_facts: false
@@ -468,3 +471,78 @@
         file_path: "{{ (base_path, 'etc/confluent-control-center/log4j-rolling.properties') | path_join }}"
         property: log4j.rootLogger
         expected_value: "INFO, stdout, main"
+
+- name: Verify - control_center_next_gen
+  hosts: control_center_next_gen
+  gather_facts: false
+  tasks:
+    - import_role:
+        name: variables
+
+    - import_role:
+        name: confluent.test
+        tasks_from: check_property.yml
+      vars:
+        file_path: /opt/confluent/etc/confluent-control-center/control-center-production.properties
+        property: confluent.controlcenter.streams.security.protocol
+        expected_value: SASL_SSL
+
+    - name: Check Updated Service Description
+      shell: systemctl status confluent-control-center
+      register: systemctl_status
+      failed_when: "'Custom C3 description' not in systemctl_status.stdout_lines[0]"
+      changed_when: false
+
+    - import_role:
+        name: confluent.test
+        tasks_from: check_property.yml
+      vars:
+        file_path: "{{ (confluent_control_center_next_gen_base_path, 'etc/confluent-control-center/log4j-rolling.properties') | path_join }}"
+        property: log4j.rootLogger
+        expected_value: "INFO, stdout, main"
+
+- name: Verify - USM Agent Functionality
+  import_playbook: ../verify_usm_agent.yml
+
+- name: Verify - tmp_dir applied (oauth idp cert)
+  hosts: kafka_broker
+  gather_facts: false
+  tasks:
+    - name: Find service override.conf
+      find:
+        paths: /etc/systemd/system
+        patterns: override.conf
+        recurse: true
+      register: tmp_dir_overrides
+
+    - name: Read JVM service override files
+      slurp:
+        src: "{{ item.path }}"
+      loop: "{{ tmp_dir_overrides.files | selectattr('path', 'search', 'confluent-(server|kafka)\\.service\\.d') | list }}"
+      loop_control:
+        label: "{{ item.path }}"
+      register: tmp_dir_override_contents
+
+    - name: Assert at least one JVM service override was found
+      assert:
+        that: tmp_dir_override_contents.results | length > 0
+
+    - name: Assert java.io.tmpdir is set to tmp_dir in each service override
+      assert:
+        that: (item.content | b64decode) is search('-Djava.io.tmpdir=/var/tmp')
+        fail_msg: "{{ item.item.path }} does not set -Djava.io.tmpdir=/var/tmp"
+      loop: "{{ tmp_dir_override_contents.results }}"
+      loop_control:
+        label: "{{ item.item.path }}"
+
+    - name: Find staging files left in /tmp or tmp_dir
+      find:
+        paths:
+          - /tmp
+          - /var/tmp
+        patterns: "oauth_idp_cert.pem,sso_idp_cert.pem"
+      register: tmp_dir_leftovers
+
+    - name: Assert no staging files left behind
+      assert:
+        that: tmp_dir_leftovers.matched == 0
