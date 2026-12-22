@@ -5,7 +5,7 @@ CP-Ansible is tested with [Molecule](https://molecule.readthedocs.io/en/latest/)
 ## Who this guide is for
 
 - **External contributors:** before you open a pull request, run the two sanity scenarios below on your machine and make sure both pass. The maintainers run the full test suite on your pull request, so you do not need to run every scenario yourself.
-- **Internal engineering team:** you can run any scenario in the internal CI pipeline. For local testing, you can follow the guide below. Local runs are only for basic sanity testing. Run the entire test suite in CI to make sure your change works end to end.
+- **Internal engineering team:** you can run any scenario, including the USM Agent ones, in the internal CI pipeline. For local testing, you can follow the guide below. Local runs are only for basic sanity testing. Run the entire test suite in CI to make sure your change works end to end.
 
 ## Sanity scenarios
 
@@ -84,7 +84,7 @@ It should show `molecule 4.0.1` and `docker:2.1.0`.
 
 ```
 export VERSION=8.4.0
-export C3_VERSION=2.2.2
+export C3_VERSION=2.3.2
 ```
 
 `VERSION` is the Confluent Platform version. `C3_VERSION` is the Control Center version.
@@ -210,7 +210,7 @@ Run these again before you use `molecule`:
 cd ~/cp-ansible-dev/ansible_collections/confluent/platform
 source ~/cp-ansible-dev/venv/bin/activate
 export VERSION=8.4.0
-export C3_VERSION=2.2.2
+export C3_VERSION=2.3.2
 export DOCKER_HOST=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
 ```
 
@@ -220,7 +220,7 @@ On arm64 machines, also run `export ARCHITECTURE=arm64 ARCHITECTURE_SHORTHAND=aa
 
 **External contributors:** you only need to run the two sanity scenarios above before you submit your pull request. The maintainers run all the other scenarios to make sure your change does not break existing functionality.
 
-**Note:** Some scenarios cannot run outside Confluent. For example, the FIPS scenarios need a FIPS-enabled host. Other scenarios have similar limitations.
+**Note:** Some scenarios cannot run outside Confluent. The USM Agent scenarios use a mock image that is not public, and the FIPS scenarios need a FIPS-enabled host. Other scenarios have similar limitations.
 
 **Internal engineering team:** the local runs in this guide are only for basic sanity testing. Run the entire test suite in the internal CI pipeline to make sure your change works end to end.
 
