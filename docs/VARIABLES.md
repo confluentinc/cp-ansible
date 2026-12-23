@@ -814,7 +814,7 @@ Default:  365
 
 ### ssl_mutual_auth_enabled
 
-Boolean to enable mTLS Authentication on all components. Configures all components to use mTLS for authentication into Kafka. Use both ssl_mutual_auth_enabled and ssl_client_authentication together.
+Boolean to enable mTLS Authentication on all components. Configures all components to use mTLS for authentication into Kafka. Setting either ssl_mutual_auth_enabled or ssl_client_authentication is enough to enable mTLS, the other is derived (ssl_client_authentication required/requested sets ssl_mutual_auth_enabled to true; ssl_mutual_auth_enabled true with ssl_client_authentication none sets ssl_client_authentication to required). To disable mTLS, set both: ssl_mutual_auth_enabled to false and ssl_client_authentication to none.
 
 Default:  false
 
@@ -822,7 +822,7 @@ Default:  false
 
 ### ssl_client_authentication
 
-Kafka broker listeners and ERP server's config to enforce ssl client authentication. Options are none, requested(client may send certs or may not), required(client must send cert to server)
+Kafka broker listeners and ERP server's config to enforce ssl client authentication. Options are none, requested(client may send certs or may not), required(client must send cert to server). Setting either ssl_client_authentication or ssl_mutual_auth_enabled is enough to enable mTLS, the other is derived. To disable mTLS, set both: ssl_mutual_auth_enabled to false and ssl_client_authentication to none.
 
 Default:  "none"
 
@@ -1366,7 +1366,7 @@ Default:  "{{ssl_enabled}}"
 
 ### kafka_controller_ssl_mutual_auth_enabled
 
-Boolean to enable mTLS Authentication on controller (Server to Server and Client to Server). Configures kafka to authenticate with mTLS. Use both kafka_controller_ssl_mutual_auth_enabled and kafka_controller_ssl_client_authentication together.
+Boolean to enable mTLS Authentication on controller (Server to Server and Client to Server). Configures kafka to authenticate with mTLS. Setting either kafka_controller_ssl_mutual_auth_enabled or kafka_controller_ssl_client_authentication is enough to enable mTLS, the other is derived (kafka_controller_ssl_client_authentication required/requested sets kafka_controller_ssl_mutual_auth_enabled to true; kafka_controller_ssl_mutual_auth_enabled true with kafka_controller_ssl_client_authentication none sets kafka_controller_ssl_client_authentication to required). To disable mTLS, set both: kafka_controller_ssl_mutual_auth_enabled to false and kafka_controller_ssl_client_authentication to none.
 
 Default:  "{{ssl_mutual_auth_enabled}}"
 
@@ -1374,7 +1374,7 @@ Default:  "{{ssl_mutual_auth_enabled}}"
 
 ### kafka_controller_ssl_client_authentication
 
-mTLS server's config to enforce ssl client authentication. Options are none, requested, required. Use both kafka_controller_ssl_mutual_auth_enabled and kafka_controller_ssl_client_authentication together.
+mTLS server's config to enforce ssl client authentication. Options are none, requested, required. Setting either kafka_controller_ssl_mutual_auth_enabled or kafka_controller_ssl_client_authentication is enough to enable mTLS, the other is derived (kafka_controller_ssl_client_authentication required/requested sets kafka_controller_ssl_mutual_auth_enabled to true; kafka_controller_ssl_mutual_auth_enabled true with kafka_controller_ssl_client_authentication none sets kafka_controller_ssl_client_authentication to required). To disable mTLS, set both: kafka_controller_ssl_mutual_auth_enabled to false and kafka_controller_ssl_client_authentication to none.
 
 Default:  "{{ssl_client_authentication}}"
 
@@ -1894,7 +1894,7 @@ Default:  "{{ssl_enabled}}"
 
 ### schema_registry_ssl_mutual_auth_enabled
 
-Boolean to enable mTLS Authentication on Schema Registry. Use both schema_registry_ssl_mutual_auth_enabled and schema_registry_ssl_client_authentication together.
+Boolean to enable mTLS Authentication on Schema Registry. Setting either schema_registry_ssl_mutual_auth_enabled or schema_registry_ssl_client_authentication is enough to enable mTLS, the other is derived (schema_registry_ssl_client_authentication required/requested sets schema_registry_ssl_mutual_auth_enabled to true; schema_registry_ssl_mutual_auth_enabled true with schema_registry_ssl_client_authentication none sets schema_registry_ssl_client_authentication to required). To disable mTLS, set both: schema_registry_ssl_mutual_auth_enabled to false and schema_registry_ssl_client_authentication to none.
 
 Default:  "{{ ssl_mutual_auth_enabled }}"
 
@@ -1902,7 +1902,7 @@ Default:  "{{ ssl_mutual_auth_enabled }}"
 
 ### schema_registry_ssl_client_authentication
 
-mTLS server's config to enforce ssl client authentication. Options are none, requested, required. Use both schema_registry_ssl_mutual_auth_enabled and schema_registry_ssl_client_authentication together.
+mTLS server's config to enforce ssl client authentication. Options are none, requested, required. Setting either schema_registry_ssl_mutual_auth_enabled or schema_registry_ssl_client_authentication is enough to enable mTLS, the other is derived (schema_registry_ssl_client_authentication required/requested sets schema_registry_ssl_mutual_auth_enabled to true; schema_registry_ssl_mutual_auth_enabled true with schema_registry_ssl_client_authentication none sets schema_registry_ssl_client_authentication to required). To disable mTLS, set both: schema_registry_ssl_mutual_auth_enabled to false and schema_registry_ssl_client_authentication to none.
 
 Default:  "{{ssl_client_authentication}}"
 
@@ -2118,7 +2118,7 @@ Default:  "{{ssl_enabled}}"
 
 ### kafka_rest_ssl_mutual_auth_enabled
 
-Boolean to enable mTLS Authentication on Rest Proxy. Use both kafka_rest_ssl_mutual_auth_enabled and kafka_rest_ssl_client_authentication together.
+Boolean to enable mTLS Authentication on Rest Proxy. Setting either kafka_rest_ssl_mutual_auth_enabled or kafka_rest_ssl_client_authentication is enough to enable mTLS, the other is derived (kafka_rest_ssl_client_authentication required/requested sets kafka_rest_ssl_mutual_auth_enabled to true; kafka_rest_ssl_mutual_auth_enabled true with kafka_rest_ssl_client_authentication none sets kafka_rest_ssl_client_authentication to required). To disable mTLS, set both: kafka_rest_ssl_mutual_auth_enabled to false and kafka_rest_ssl_client_authentication to none.
 
 Default:  "{{ ssl_mutual_auth_enabled }}"
 
@@ -2126,7 +2126,7 @@ Default:  "{{ ssl_mutual_auth_enabled }}"
 
 ### kafka_rest_ssl_client_authentication
 
-mTLS server's config to enforce ssl client authentication. Options are none, requested, required. Use both kafka_rest_ssl_mutual_auth_enabled and kafka_rest_ssl_client_authentication together.
+mTLS server's config to enforce ssl client authentication. Options are none, requested, required. Setting either kafka_rest_ssl_mutual_auth_enabled or kafka_rest_ssl_client_authentication is enough to enable mTLS, the other is derived (kafka_rest_ssl_client_authentication required/requested sets kafka_rest_ssl_mutual_auth_enabled to true; kafka_rest_ssl_mutual_auth_enabled true with kafka_rest_ssl_client_authentication none sets kafka_rest_ssl_client_authentication to required). To disable mTLS, set both: kafka_rest_ssl_mutual_auth_enabled to false and kafka_rest_ssl_client_authentication to none.
 
 Default:  "{{ssl_client_authentication}}"
 
@@ -2358,7 +2358,7 @@ Default:  "{{ssl_enabled}}"
 
 ### kafka_connect_ssl_mutual_auth_enabled
 
-Boolean to enable mTLS Authentication on Connect. Use both kafka_connect_ssl_mutual_auth_enabled and kafka_connect_ssl_client_authentication together.
+Boolean to enable mTLS Authentication on Connect. Setting either kafka_connect_ssl_mutual_auth_enabled or kafka_connect_ssl_client_authentication is enough to enable mTLS, the other is derived (kafka_connect_ssl_client_authentication required/requested sets kafka_connect_ssl_mutual_auth_enabled to true; kafka_connect_ssl_mutual_auth_enabled true with kafka_connect_ssl_client_authentication none sets kafka_connect_ssl_client_authentication to required). To disable mTLS, set both: kafka_connect_ssl_mutual_auth_enabled to false and kafka_connect_ssl_client_authentication to none.
 
 Default:  "{{ ssl_mutual_auth_enabled }}"
 
@@ -2366,7 +2366,7 @@ Default:  "{{ ssl_mutual_auth_enabled }}"
 
 ### kafka_connect_ssl_client_authentication
 
-mTLS server's config to enforce ssl client authentication. Options are none, requested, required. Use both kafka_connect_ssl_mutual_auth_enabled and kafka_connect_ssl_client_authentication together.
+mTLS server's config to enforce ssl client authentication. Options are none, requested, required. Setting either kafka_connect_ssl_mutual_auth_enabled or kafka_connect_ssl_client_authentication is enough to enable mTLS, the other is derived (kafka_connect_ssl_client_authentication required/requested sets kafka_connect_ssl_mutual_auth_enabled to true; kafka_connect_ssl_mutual_auth_enabled true with kafka_connect_ssl_client_authentication none sets kafka_connect_ssl_client_authentication to required). To disable mTLS, set both: kafka_connect_ssl_mutual_auth_enabled to false and kafka_connect_ssl_client_authentication to none.
 
 Default:  "{{ssl_client_authentication}}"
 
@@ -4846,7 +4846,7 @@ Default:  false
 
 ### kafka_connect_replicator_ssl_mutual_auth_enabled
 
-Use kafka_connect_replicator_ssl_client_authentication instead. Boolean to enable mTLS Authentication on Kafka Connect Replicator. Use both kafka_connect_replicator_ssl_mutual_auth_enabled and kafka_connect_replicator_ssl_client_authentication together.
+Use kafka_connect_replicator_ssl_client_authentication instead. Boolean to enable mTLS Authentication on Kafka Connect Replicator. Setting either kafka_connect_replicator_ssl_mutual_auth_enabled or kafka_connect_replicator_ssl_client_authentication is enough to enable mTLS, the other is derived (kafka_connect_replicator_ssl_client_authentication required/requested sets kafka_connect_replicator_ssl_mutual_auth_enabled to true; kafka_connect_replicator_ssl_mutual_auth_enabled true with kafka_connect_replicator_ssl_client_authentication none sets kafka_connect_replicator_ssl_client_authentication to required). To disable mTLS, set both: kafka_connect_replicator_ssl_mutual_auth_enabled to false and kafka_connect_replicator_ssl_client_authentication to none.
 
 Default:  "{{ssl_mutual_auth_enabled}}"
 
@@ -4862,7 +4862,7 @@ Default:  false
 
 ### kafka_connect_replicator_ssl_client_authentication
 
-mTLS server's config to enforce ssl client authentication. Options are none, requested, required. Boolean to enable mTLS Authentication on Kafka Connect Replicator. Use both kafka_connect_replicator_ssl_mutual_auth_enabled and kafka_connect_replicator_ssl_client_authentication together.
+mTLS server's config to enforce ssl client authentication. Options are none, requested, required. Boolean to enable mTLS Authentication on Kafka Connect Replicator. Setting either kafka_connect_replicator_ssl_mutual_auth_enabled or kafka_connect_replicator_ssl_client_authentication is enough to enable mTLS, the other is derived (kafka_connect_replicator_ssl_client_authentication required/requested sets kafka_connect_replicator_ssl_mutual_auth_enabled to true; kafka_connect_replicator_ssl_mutual_auth_enabled true with kafka_connect_replicator_ssl_client_authentication none sets kafka_connect_replicator_ssl_client_authentication to required). To disable mTLS, set both: kafka_connect_replicator_ssl_mutual_auth_enabled to false and kafka_connect_replicator_ssl_client_authentication to none.
 
 Default:  "{{ssl_client_authentication}}"
 
