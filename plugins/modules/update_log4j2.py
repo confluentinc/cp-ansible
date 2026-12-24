@@ -132,6 +132,7 @@ message:
 '''
 
 import os
+import re
 from ansible.module_utils.basic import AnsibleModule
 try:
     import yaml
@@ -173,6 +174,25 @@ def update_logger_appender_refs(logger, logger_redacted_appender, redactor_name)
         logger['AppenderRef'] = new_refs
         return True
     return False
+
+
+def build_delete_glob(file_pattern, base_file):
+    """Derive the Delete IfFileName glob from the rolled-file naming in filePattern.
+
+    Date/index tokens (%d{...}, %d, %i) become '*', so patterns where the token sits
+    before the extension (connect-%d{yyyy-MM-dd}.log.%i, control-center-%i.log) match.
+    Falls back to '<fileName>.*' when filePattern is missing or still holds ${...}
+    lookups, which a glob cannot match literally.
+    """
+    fallback = base_file + '.*'
+    if not file_pattern:
+        return fallback
+    tokenised = re.sub(r'%d(\{[^}]*\})?|%i', '*', file_pattern)
+    tokenised = re.sub(r'\*{2,}', '*', tokenised)
+    rolled_name = tokenised[tokenised.rfind('/') + 1:]
+    if not rolled_name or '${' in rolled_name or '%' in rolled_name:
+        return fallback
+    return rolled_name
 
 
 def main():
@@ -277,7 +297,7 @@ def main():
                 base_path = '.'
                 base_file = file_name
 
-            glob_pattern = base_file + '.*'
+            glob_pattern = build_delete_glob(appender.get('filePattern', ''), base_file)
 
             rollover_strategy = {
                 'Delete': {

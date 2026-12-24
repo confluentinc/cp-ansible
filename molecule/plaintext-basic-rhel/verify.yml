@@ -76,6 +76,27 @@
   hosts: kafka_connect
   gather_facts: false
   tasks:
+    # ANSIENG-5938: the Delete glob must match the rolled files produced by filePattern.
+    - name: Read connect log4j2 config
+      slurp:
+        src: /etc/kafka/connect-log4j2.yaml
+      register: log4j2_raw
+
+    - name: Assert connect Delete glob matches rolled file names from filePattern
+      assert:
+        that:
+          - rolling_appenders | length > 0
+          - item.DefaultRolloverStrategy.Delete.IfFileName.glob is defined
+          - sample is match('^' ~ (item.DefaultRolloverStrategy.Delete.IfFileName.glob | regex_escape | replace('\\*', '.*')) ~ '$')
+        fail_msg: "Delete glob {{ item.DefaultRolloverStrategy.Delete.IfFileName.glob }} does not match sample rolled file {{ sample }}"
+        quiet: true
+      loop: "{{ rolling_appenders }}"
+      vars:
+        log4j2_parsed: "{{ log4j2_raw.content | b64decode | from_yaml }}"
+        all_rolling: "{{ log4j2_parsed.Configuration.Appenders.RollingFile }}"
+        rolling_appenders: "{{ ([all_rolling] if all_rolling is mapping else all_rolling) | selectattr('fileName', 'defined') | list }}"
+        sample: "{{ item.filePattern | basename | regex_replace('%d(\\{[^}]*\\})?', '2026-01-01') | regex_replace('%i', '1') }}"
+
     - name: Check SR Connection properties
       import_role:
         name: confluent.test
@@ -133,6 +154,27 @@
   hosts: control_center_next_gen
   gather_facts: false
   tasks:
+    # ANSIENG-5938: the Delete glob must match the rolled files produced by filePattern.
+    - name: Read control center log4j2 config
+      slurp:
+        src: /etc/confluent-control-center/log4j2-rolling.yaml
+      register: log4j2_raw
+
+    - name: Assert control center Delete glob matches rolled file names from filePattern
+      assert:
+        that:
+          - rolling_appenders | length > 0
+          - item.DefaultRolloverStrategy.Delete.IfFileName.glob is defined
+          - sample is match('^' ~ (item.DefaultRolloverStrategy.Delete.IfFileName.glob | regex_escape | replace('\\*', '.*')) ~ '$')
+        fail_msg: "Delete glob {{ item.DefaultRolloverStrategy.Delete.IfFileName.glob }} does not match sample rolled file {{ sample }}"
+        quiet: true
+      loop: "{{ rolling_appenders }}"
+      vars:
+        log4j2_parsed: "{{ log4j2_raw.content | b64decode | from_yaml }}"
+        all_rolling: "{{ log4j2_parsed.Configuration.Appenders.RollingFile }}"
+        rolling_appenders: "{{ ([all_rolling] if all_rolling is mapping else all_rolling) | selectattr('fileName', 'defined') | list }}"
+        sample: "{{ item.filePattern | basename | regex_replace('%d(\\{[^}]*\\})?', '2026-01-01') | regex_replace('%i', '1') }}"
+
     - import_role:
         name: confluent.test
         tasks_from: check_property.yml
