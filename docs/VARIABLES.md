@@ -1228,6 +1228,22 @@ Default:  30
 
 ***
 
+### kraft_finalize_check_retries
+
+Parameter to configure the number of retries while waiting for all brokers to run in KRaft mode (ZK to KRaft migration, before PURE_DUAL_WRITE is reported and before finalizing)
+
+Default:  10
+
+***
+
+### kraft_finalize_check_delay
+
+Parameter to configure the delay (in seconds) between retries while waiting for all brokers to run in KRaft mode (ZK to KRaft migration, before PURE_DUAL_WRITE is reported and before finalizing)
+
+Default:  15
+
+***
+
 ### kafka_controller_quorum_voters
 
 Default controller quorum voters
