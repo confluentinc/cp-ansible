@@ -74,18 +74,25 @@
 # Confirms --tags migrate_to_pure_dual_write actually lands the cluster in
 # PURE_DUAL_WRITE (reusing the same detection logic KRaftToZKRollback.yml's
 # pre-rollback checks rely on), before we roll it back.
-- name: Verify migrate_to_pure_dual_write reached PURE_DUAL_WRITE
+# The "Promote kafka_controller_migration -> kafka_controller" rename above
+# only edited the inventory file; this process's in-memory inventory is
+# still the pre-promotion snapshot until refreshed (same reason
+# migration_converge.yml refreshes after its own group rename). Refresh in its
+# own play: the next play's host list (kafka_controller[0]) is resolved at play start.
+- name: Refresh inventory after controller promotion
   hosts: localhost
+  gather_facts: false
+  tasks:
+    - meta: refresh_inventory
+
+# Runs on the first controller, like KRaftToZKRollback.yml's pre-rollback checks,
+# so the controller-group kafka_controller_jolokia_port override is honoured.
+- name: Verify migrate_to_pure_dual_write reached PURE_DUAL_WRITE
+  hosts: kafka_controller[0]
   gather_facts: true  # detection resolves kafka_broker.config_file, which needs ansible_os_family
   vars:
     repo_root: "{{ playbook_dir }}/../.."
   tasks:
-    # The "Promote kafka_controller_migration -> kafka_controller" rename above
-    # only edited the inventory file; this process's in-memory inventory is
-    # still the pre-promotion snapshot until refreshed (same reason
-    # migration_converge.yml refreshes after its own group rename).
-    - meta: refresh_inventory
-
     - import_role:
         name: variables
 

@@ -3,8 +3,25 @@
 # live in rollback/rollback.yml. FINALIZED state is non-recoverable.
 # Docs: https://docs.confluent.io/platform/current/installation/migrate-zk-kraft.html#reverting-to-zk-mode
 
-- name: Pre-Rollback Checks and Validation
+# The checks below run on the first controller so controller-scoped vars
+# (e.g. kafka_controller_jolokia_port under kafka_controller group vars) resolve.
+# Without a controller that play would match no hosts and be skipped silently,
+# so fail here first.
+- name: Verify Kafka Controller Group Exists
   hosts: localhost
+  gather_facts: false
+  any_errors_fatal: true
+  tags:
+    - rollback_to_hybrid
+    - rollback_to_premigration
+  tasks:
+    - name: Check Kafka Controller group exists
+      fail:
+        msg: "ERROR: Kafka Controller hosts not found in inventory. No controllers to rollback."
+      when: groups['kafka_controller'] | default([]) | length == 0
+
+- name: Pre-Rollback Checks and Validation
+  hosts: kafka_controller[0]
   gather_facts: true  # detection resolves kafka_broker.config_file, which needs ansible_os_family
   any_errors_fatal: true
   tags:
@@ -27,7 +44,7 @@
   tasks:
     - name: Set migration_state fact on all hosts
       set_fact:
-        migration_state: "{{ hostvars['localhost']['migration_state'] }}"
+        migration_state: "{{ hostvars[groups['kafka_controller'][0]]['migration_state'] }}"
 
 - import_playbook: rollback/rollback.yml
 

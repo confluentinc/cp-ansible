@@ -3,6 +3,10 @@
 # FINALIZED/HYBRID/PREMIGRATION come from the controller's JMX ZkMigrationState
 # (0=None, 1=Migration, 2=PreMigration, 3=PostMigration); PURE is read from broker
 # process.roles, since JMX can't tell PURE from HYBRID. Hard-fails on UNKNOWN/FINALIZED.
+#
+# Include this from a play on the first controller (hosts: kafka_controller[0]), not
+# localhost: the Jolokia port, SSL and auth vars below must resolve in controller
+# scope, or overrides under the kafka_controller group / controller host_vars are lost.
 
 - name: Initialize migration state detection variables
   set_fact:
@@ -25,8 +29,8 @@
     status_code: 200
     timeout: 10
     force_basic_auth: "{{ use_basic_auth }}"
-    url_username: "{{ jolokia_user if use_basic_auth else omit }}"
-    url_password: "{{ jolokia_password if use_basic_auth else omit }}"
+    url_username: "{{ kafka_controller_jolokia_user if use_basic_auth else omit }}"
+    url_password: "{{ kafka_controller_jolokia_password if use_basic_auth else omit }}"
   register: jolokia_response
   delegate_to: "{{ groups['kafka_controller'][0] }}"
   failed_when: false
@@ -35,13 +39,18 @@
     - groups['kafka_controller'] | length > 0
     - controller_status.rc | default(1) == 0
   vars:
-    use_basic_auth: "{{ jolokia_auth_mode == 'basic' }}"
+    use_basic_auth: "{{ kafka_controller_jolokia_auth_mode == 'basic' }}"
 
+# A 200 without a 'value' (e.g. another process's Jolokia answering with
+# InstanceNotFoundException) is treated like a failed query, not a parse error.
 - name: Parse Jolokia response
   set_fact:
-    zk_migration_state: "{{ (jolokia_response.content | from_json).value.Value }}"
+    zk_migration_state: "{{ jolokia_body.value.Value }}"
   when:
     - jolokia_response.status | default(0) == 200
+    - jolokia_body.value.Value is defined
+  vars:
+    jolokia_body: "{{ jolokia_response.content | default('{}', true) | from_json }}"
 
 # Any broker still on KRaft => PURE_DUAL_WRITE (JMX can't tell PURE from HYBRID).
 # The calling play gathers facts so kafka_broker.config_file (its dict references
@@ -77,7 +86,17 @@
 
 - name: Fail if phase could not be determined
   fail:
-    msg: "ERROR: Could not determine migration phase."
+    msg: >-
+      ERROR: Could not determine migration phase.
+      {% if controller_status.rc | default(1) != 0 %}
+      Service {{ kafka_controller_service_name }} is not active on {{ groups['kafka_controller'][0] }}.
+      {% else %}
+      Jolokia query {{ jolokia_response.url | default('') }} returned
+      HTTP {{ jolokia_response.status | default('n/a') }}:
+      {{ jolokia_response.msg | default('') }} {{ (jolokia_response.content | default(''))[:300] }}
+      Check kafka_controller_jolokia_port, kafka_controller_jolokia_ssl_enabled and
+      kafka_controller_jolokia_auth_mode for the controller.
+      {% endif %}
   when: migration_state == "UNKNOWN"
 
 - name: Display detected migration state
