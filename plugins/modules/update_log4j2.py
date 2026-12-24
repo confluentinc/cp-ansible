@@ -11,7 +11,7 @@ version_added: "1.0.0"
 description:
     - Removes TimeBasedTriggeringPolicy from RollingFile appenders in a log4j2 YAML file and adds/updates SizeBasedTriggeringPolicy and DefaultRolloverStrategy.
     - Adds index-based rotation pattern (%i) to filePattern if not present, preserving any existing date patterns (%d{...}) for human readability.
-    - Configures DefaultRolloverStrategy with Delete action using glob patterns to ensure proper cleanup of both old-pattern and new-pattern
+    - Configures DefaultRolloverStrategy with Delete action using a filename regex derived from filePattern to ensure proper cleanup of both old-pattern and new-pattern
       log files when file count exceeds the specified maximum.
     - Optionally updates the root logger level and adds a Rewrite appender with RedactorPolicy for log redaction.
 requirements:
@@ -92,7 +92,8 @@ EXAMPLES = '''
 # Result:
 # - Removes TimeBasedTriggeringPolicy, adds SizeBasedTriggeringPolicy
 # - Adds %i to filePattern (e.g., server.log.%d{yyyy-MM-dd-HH}.%i)
-# - Configures DefaultRolloverStrategy with Delete action using glob pattern (server.log.*)
+# - Configures DefaultRolloverStrategy with Delete action using a regex derived from filePattern
+#   (^server\.log\.\d+-\d+-\d+-\d+(\.\d+)?$)
 # - Delete action ensures cleanup of BOTH old files (server.log.2024-10-06-14)
 #   and new files (server.log.2024-10-06-15.1) when total count exceeds 10
 
@@ -132,6 +133,7 @@ message:
 '''
 
 import os
+import re
 from ansible.module_utils.basic import AnsibleModule
 try:
     import yaml
@@ -173,6 +175,73 @@ def update_logger_appender_refs(logger, logger_redacted_appender, redactor_name)
         logger['AppenderRef'] = new_refs
         return True
     return False
+
+
+_REGEX_SPECIAL = set('.^$*+?()[]{}|\\')
+_NUMERIC_DATE_FORMAT = re.compile(r'^[yMdHhmsS]+(?:[^A-Za-z]+[yMdHhmsS]+)*$')
+_PATTERN_TOKEN = re.compile(r'%d(?:\{([^}]*)\})?(?:\{[^}]*\})?|%i')
+
+
+def _regex_literal(text):
+    """Escape for java.util.regex (and Python re): backslash only regex metacharacters."""
+    return ''.join('\\' + c if c in _REGEX_SPECIAL else c for c in text)
+
+
+def _date_regex(fmt):
+    fmt = fmt or 'yyyy-MM-dd'
+    # MMM/MMMM are month names, not digits
+    if not _NUMERIC_DATE_FORMAT.match(fmt) or 'MMM' in fmt:
+        return None
+    # each run of date letters -> digits, separators kept literally
+    return re.sub(r'[yMdHhmsS]+', lambda m: '\\d+', _regex_literal(fmt))
+
+
+def build_delete_condition(file_pattern, base_file):
+    """Build the Delete IfFileName condition from the rolled-file naming in filePattern.
+
+    Returns {'regex': ...} matching exactly this appender's rolled files, e.g.
+      connect-%d{yyyy-MM-dd-HH}.log.%i -> ^connect-\\d+-\\d+-\\d+-\\d+\\.log(\\.\\d+)?$
+      control-center-%i.log            -> ^control-center-\\d+\\.log$
+    A glob such as control-center-*.log would also match sibling appenders in the same
+    directory (control-center-streams.log), and Delete would remove their files.
+    When the pattern has a date, a trailing .%i is optional so files rolled before
+    cp-ansible appended %i (server.log.2024-10-06-14) are still cleaned up.
+    Falls back to the glob '<fileName>.*' when filePattern is missing, holds ${...}
+    lookups, or uses a non-numeric date format.
+    """
+    fallback = {'glob': base_file + '.*'}
+    rolled = file_pattern[file_pattern.rfind('/') + 1:] if file_pattern else ''
+    if not rolled or '${' in rolled:
+        return fallback
+
+    parts = []
+    pos = 0
+    has_date = False
+    for m in _PATTERN_TOKEN.finditer(rolled):
+        parts.append(_regex_literal(rolled[pos:m.start()]))
+        if m.group(0) == '%i':
+            parts.append('\\d+')
+        else:
+            date_rx = _date_regex(m.group(1))
+            if date_rx is None:
+                return fallback
+            parts.append(date_rx)
+            has_date = True
+        pos = m.end()
+    tail = rolled[pos:]
+    if '%' in tail:
+        return fallback
+    parts.append(_regex_literal(tail))
+    body = ''.join(parts)
+
+    strict = '^' + body + '$'
+    if has_date and body.endswith('\\.\\d+'):
+        relaxed = '^' + body[:-len('\\.\\d+')] + '(\\.\\d+)?$'
+        if not re.match(relaxed, base_file):
+            return {'regex': relaxed}
+    if re.match(strict, base_file):
+        return fallback
+    return {'regex': strict}
 
 
 def main():
@@ -277,15 +346,13 @@ def main():
                 base_path = '.'
                 base_file = file_name
 
-            glob_pattern = base_file + '.*'
+            file_name_condition = build_delete_condition(appender.get('filePattern', ''), base_file)
 
             rollover_strategy = {
                 'Delete': {
                     'basePath': base_path,
                     'maxDepth': 1,
-                    'IfFileName': {
-                        'glob': glob_pattern
-                    },
+                    'IfFileName': file_name_condition,
                     'IfAccumulatedFileCount': {
                         'exceeds': max_backup_value
                     }
