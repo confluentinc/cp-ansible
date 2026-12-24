@@ -1,23 +1,3 @@
-### molecule/archive-community-plaintext-rhel
-
-#### Scenario archive-community-plaintext-rhel test's the following:
-
-Archive Installation of Confluent Community Edition on Oracle Linux 9.
-
-JAVA 17.
-
-Custom Package Repository for Confluent Platform.
-
-Custom Package Repository for Confluent CLI.
-
-Control Center is not included in the Confluent Community Edition.
-
-#### Scenario archive-community-plaintext-rhel verify test's the following:
-
-Validates that Confluent CLI is installed.
-
-***
-
 ### molecule/archive-plain-debian
 
 #### Scenario archive-plain-debian test's the following:
@@ -194,30 +174,6 @@ Validates that all components connect to Confluent Cloud.
 
 ***
 
-### molecule/confluent-kafka-kerberos-customcerts-rhel
-
-#### Scenario confluent-kafka-kerberos-customcerts-rhel test's the following:
-
-Installation of Confluent Community Edition on RHEL8.
-
-Kerberos protocol.
-
-TLS Enabled.
-
-Custom TLS certificates.
-
-USM Agent Authentication Configuration - BASIC + TLS AUTHENTICATION with custom certs.
-
-#### Scenario confluent-kafka-kerberos-customcerts-rhel verify test's the following:
-
-Validates GSSAPI Protocol for Kerberos is set.
-
-Validates that SASL_SSL is Protocol is set.
-
-Validates that Confluent Community Packages are used.
-
-***
-
 ### molecule/connect-scale-up
 
 #### Scenario connect-scale-up test's the following:
@@ -227,28 +183,6 @@ connect-scale-up
 #### Scenario connect-scale-up verify test's the following:
 
 connect-scale-up verify
-
-***
-
-### molecule/cp-kafka-plain-rhel
-
-#### Scenario cp-kafka-plain-rhel test's the following:
-
-Installation of Confluent Community Edition on RHEL8.
-
-SASL Plain Auth.
-
-Broker and Kraft Controller co-located while Migration
-
-Kafka broker has custom listener at port 9093
-
-Kraft Controller is running at port 9094
-
-USM Agent Authentication Configuration - BASIC AUTHENTICATION
-
-#### Scenario cp-kafka-plain-rhel verify test's the following:
-
-Validates that SASL Plaintext protocol is set.
 
 ***
 
