@@ -76,26 +76,32 @@
   hosts: kafka_connect
   gather_facts: false
   tasks:
-    # ANSIENG-5938: the Delete glob must match the rolled files produced by filePattern.
+    # ANSIENG-5938: each appender's Delete filename condition must match its own rolled files
+    # (from filePattern) and must not match its live file or any sibling appender's files.
     - name: Read connect log4j2 config
       slurp:
         src: /etc/kafka/connect-log4j2.yaml
       register: log4j2_raw
 
-    - name: Assert connect Delete glob matches rolled file names from filePattern
+    - name: Assert connect Delete condition matches only its own rolled files
       assert:
         that:
           - rolling_appenders | length > 0
-          - item.DefaultRolloverStrategy.Delete.IfFileName.glob is defined
-          - sample is match('^' ~ (item.DefaultRolloverStrategy.Delete.IfFileName.glob | regex_escape | replace('\\*', '.*')) ~ '$')
-        fail_msg: "Delete glob {{ item.DefaultRolloverStrategy.Delete.IfFileName.glob }} does not match sample rolled file {{ sample }}"
+          - sample is match(cond_rx)
+          - (item.fileName | basename) is not match(cond_rx)
+          - sibling_names | select('match', cond_rx) | list | length == 0
+        fail_msg: "Delete condition {{ cond }} for {{ item.name }}: sample={{ sample }}, matching siblings={{ sibling_names | select('match', cond_rx) | list }}"
         quiet: true
       loop: "{{ rolling_appenders }}"
       vars:
         log4j2_parsed: "{{ log4j2_raw.content | b64decode | from_yaml }}"
         all_rolling: "{{ log4j2_parsed.Configuration.Appenders.RollingFile }}"
         rolling_appenders: "{{ ([all_rolling] if all_rolling is mapping else all_rolling) | selectattr('fileName', 'defined') | list }}"
-        sample: "{{ item.filePattern | basename | regex_replace('%d(\\{[^}]*\\})?', '2026-01-01') | regex_replace('%i', '1') }}"
+        cond: "{{ item.DefaultRolloverStrategy.Delete.IfFileName }}"
+        cond_rx: "{{ cond.regex if cond.regex is defined else ('^' ~ (cond.glob | regex_escape | replace('\\*', '.*')) ~ '$') }}"
+        sample: "{{ item.filePattern | basename | regex_replace('[yMdHhmsS](?=[^{}]*\\})', '1') | regex_replace('%d\\{([^}]*)\\}(\\{[^}]*\\})?', '\\1') | regex_replace('%d', '1-1-1') | regex_replace('%i', '1') }}"
+        siblings: "{{ rolling_appenders | rejectattr('name', 'equalto', item.name) | list }}"
+        sibling_names: "{{ (siblings | map(attribute='fileName') | map('basename') | list) + (siblings | map(attribute='filePattern') | map('basename') | map('regex_replace', '[yMdHhmsS](?=[^{}]*\\})', '1') | map('regex_replace', '%d\\{([^}]*)\\}(\\{[^}]*\\})?', '\\1') | map('regex_replace', '%d', '1-1-1') | map('regex_replace', '%i', '1') | list) }}"
 
     - name: Check SR Connection properties
       import_role:
@@ -154,26 +160,32 @@
   hosts: control_center_next_gen
   gather_facts: false
   tasks:
-    # ANSIENG-5938: the Delete glob must match the rolled files produced by filePattern.
+    # ANSIENG-5938: each appender's Delete filename condition must match its own rolled files
+    # (from filePattern) and must not match its live file or any sibling appender's files.
     - name: Read control center log4j2 config
       slurp:
         src: /etc/confluent-control-center/log4j2-rolling.yaml
       register: log4j2_raw
 
-    - name: Assert control center Delete glob matches rolled file names from filePattern
+    - name: Assert control center Delete condition matches only its own rolled files
       assert:
         that:
           - rolling_appenders | length > 0
-          - item.DefaultRolloverStrategy.Delete.IfFileName.glob is defined
-          - sample is match('^' ~ (item.DefaultRolloverStrategy.Delete.IfFileName.glob | regex_escape | replace('\\*', '.*')) ~ '$')
-        fail_msg: "Delete glob {{ item.DefaultRolloverStrategy.Delete.IfFileName.glob }} does not match sample rolled file {{ sample }}"
+          - sample is match(cond_rx)
+          - (item.fileName | basename) is not match(cond_rx)
+          - sibling_names | select('match', cond_rx) | list | length == 0
+        fail_msg: "Delete condition {{ cond }} for {{ item.name }}: sample={{ sample }}, matching siblings={{ sibling_names | select('match', cond_rx) | list }}"
         quiet: true
       loop: "{{ rolling_appenders }}"
       vars:
         log4j2_parsed: "{{ log4j2_raw.content | b64decode | from_yaml }}"
         all_rolling: "{{ log4j2_parsed.Configuration.Appenders.RollingFile }}"
         rolling_appenders: "{{ ([all_rolling] if all_rolling is mapping else all_rolling) | selectattr('fileName', 'defined') | list }}"
-        sample: "{{ item.filePattern | basename | regex_replace('%d(\\{[^}]*\\})?', '2026-01-01') | regex_replace('%i', '1') }}"
+        cond: "{{ item.DefaultRolloverStrategy.Delete.IfFileName }}"
+        cond_rx: "{{ cond.regex if cond.regex is defined else ('^' ~ (cond.glob | regex_escape | replace('\\*', '.*')) ~ '$') }}"
+        sample: "{{ item.filePattern | basename | regex_replace('[yMdHhmsS](?=[^{}]*\\})', '1') | regex_replace('%d\\{([^}]*)\\}(\\{[^}]*\\})?', '\\1') | regex_replace('%d', '1-1-1') | regex_replace('%i', '1') }}"
+        siblings: "{{ rolling_appenders | rejectattr('name', 'equalto', item.name) | list }}"
+        sibling_names: "{{ (siblings | map(attribute='fileName') | map('basename') | list) + (siblings | map(attribute='filePattern') | map('basename') | map('regex_replace', '[yMdHhmsS](?=[^{}]*\\})', '1') | map('regex_replace', '%d\\{([^}]*)\\}(\\{[^}]*\\})?', '\\1') | map('regex_replace', '%d', '1-1-1') | map('regex_replace', '%i', '1') | list) }}"
 
     - import_role:
         name: confluent.test
