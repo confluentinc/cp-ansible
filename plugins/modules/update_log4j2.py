@@ -279,7 +279,9 @@ def main():
 
             glob_pattern = base_file + '.*'
 
+            # 'max' caps the %i index in filePattern; log4j2 defaults it to 7 if unset
             rollover_strategy = {
+                'max': max_backup_value,
                 'Delete': {
                     'basePath': base_path,
                     'maxDepth': 1,

@@ -50,6 +50,25 @@
   hosts: kafka_broker
   gather_facts: false
   tasks:
+    # ANSIENG-5937: DefaultRolloverStrategy.max must equal kafka_broker_max_log_files (15),
+    # otherwise log4j2 caps retained rolled files at its default of 7.
+    - name: Read broker log4j2 config
+      slurp:
+        src: /etc/kafka/log4j2.yaml
+      register: broker_log4j2_raw
+
+    - name: Assert rollover max matches kafka_broker_max_log_files
+      assert:
+        that:
+          - rolling_appenders | length > 0
+          - rolling_appenders | map(attribute='DefaultRolloverStrategy.max') | unique | list == [15]
+        fail_msg: "DefaultRolloverStrategy.max does not match kafka_broker_max_log_files=15: {{ rolling_appenders | map(attribute='DefaultRolloverStrategy') | list }}"
+        quiet: true
+      vars:
+        log4j2_parsed: "{{ broker_log4j2_raw.content | b64decode | from_yaml }}"
+        all_rolling: "{{ log4j2_parsed.Configuration.Appenders.RollingFile }}"
+        rolling_appenders: "{{ ([all_rolling] if all_rolling is mapping else all_rolling) | selectattr('fileName', 'defined') | list }}"
+
     - name: Check authentication roles contains unique list, from all users
       import_role:
         name: confluent.test
