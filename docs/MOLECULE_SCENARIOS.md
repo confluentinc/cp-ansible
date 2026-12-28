@@ -1,23 +1,3 @@
-### molecule/archive-community-plaintext-rhel
-
-#### Scenario archive-community-plaintext-rhel test's the following:
-
-Archive Installation of Confluent Community Edition on Oracle Linux 9.
-
-JAVA 17.
-
-Custom Package Repository for Confluent Platform.
-
-Custom Package Repository for Confluent CLI.
-
-Control Center is not included in the Confluent Community Edition.
-
-#### Scenario archive-community-plaintext-rhel verify test's the following:
-
-Validates that Confluent CLI is installed.
-
-***
-
 ### molecule/archive-plain-debian10
 
 #### Scenario archive-plain-debian10 test's the following:
