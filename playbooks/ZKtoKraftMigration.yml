@@ -183,63 +183,107 @@
 
     - name: Verify all brokers run in KRaft mode
       vars:
-        kraft_finalize_jolokia_url: "{{ 'https' if kafka_controller_jolokia_ssl_enabled|bool else 'http' }}://localhost:{{ kafka_controller_jolokia_port }}/jolokia/read/kafka.controller:type=KafkaController,name="
-        kraft_finalize_zk_migration_state: "{{ (kraft_finalize_state.content | from_json).value.Value | int }}"
-        kraft_finalize_expected_brokers: "{{ groups['kafka_broker'] | default([]) | length }}"
+        kraft_check_url: "{{ 'https' if kafka_controller_jolokia_ssl_enabled|bool else 'http' }}://localhost:{{ kafka_controller_jolokia_port }}/jolokia/read/kafka.controller:type=KafkaController,name="
+        kraft_check_basic_auth: "{{ kafka_controller_jolokia_auth_mode == 'basic' }}"
+        kraft_check_expected_brokers: "{{ groups['kafka_broker'] | default([]) | length }}"
+        # Metric values, or 'unreadable' when Jolokia did not answer 200 with a value
+        # (for example an access control file that does not allow the MBean).
+        kraft_check_state: "{{ ((kraft_check_state_result.content | from_json).value.Value | default('unreadable')) if (kraft_check_state_result.status | default(0)) == 200 else 'unreadable' }}"
+        kraft_check_zk_brokers: "{{ ((kraft_check_zk_brokers_result.content | from_json).value.Value | default('unreadable')) if (kraft_check_zk_brokers_result.status | default(0)) == 200 else 'unreadable' }}"
+        kraft_check_active_brokers: "{{ ((kraft_check_active_brokers_result.content | from_json).value.Value | default('unreadable')) if (kraft_check_active_brokers_result.status | default(0)) == 200 else 'unreadable' }}"
+        kraft_check_access_hint: >-
+          Check the controller Jolokia endpoint and, if jolokia_access_control_enabled is true,
+          that the access control file allows kafka.controller:type=KafkaController
+          ZkMigrationState, MigratingZkBrokerCount and ActiveBrokerCount.
       block:
         - name: Fail if no brokers are defined in the inventory
           fail:
             msg: >-
               ERROR: The kafka_broker group is empty. Cannot verify that all brokers run
               in KRaft mode before finalizing the migration.
-          when: kraft_finalize_expected_brokers | int == 0
+          when: kraft_check_expected_brokers | int == 0
 
         - name: Read ZkMigrationState from controller
           uri:
-            url: "{{ kraft_finalize_jolokia_url }}ZkMigrationState"
+            url: "{{ kraft_check_url }}ZkMigrationState"
             validate_certs: false
             return_content: true
             status_code: 200
-            force_basic_auth: "{{ jolokia_auth_mode == 'basic' }}"
-            url_username: "{{ jolokia_user if jolokia_auth_mode == 'basic' else omit }}"
-            url_password: "{{ jolokia_password if jolokia_auth_mode == 'basic' else omit }}"
-          register: kraft_finalize_state
-          retries: "{{ kraft_finalize_check_retries }}"
-          delay: "{{ kraft_finalize_check_delay }}"
-          until: kraft_finalize_state.status | default(0) == 200
+            force_basic_auth: "{{ kraft_check_basic_auth }}"
+            url_username: "{{ kafka_controller_jolokia_user if kraft_check_basic_auth else omit }}"
+            url_password: "{{ kafka_controller_jolokia_password if kraft_check_basic_auth else omit }}"
+          register: kraft_check_state_result
+          retries: "{{ metadata_migration_retries }}"
+          delay: 15
+          until:
+            - kraft_check_state_result.status | default(0) == 200
+            - (kraft_check_state_result.content | from_json).value.Value is defined
+          failed_when: false
           check_mode: false  # read-only; uri is skipped in check mode otherwise
+
+        - name: Fail if ZkMigrationState could not be read
+          fail:
+            msg: >-
+              ERROR: Could not read ZkMigrationState from controller {{ inventory_hostname }}
+              (HTTP {{ kraft_check_state_result.status | default('n/a') }}). {{ kraft_check_access_hint }}
+          when: kraft_check_state == 'unreadable'
 
         - name: Fail if controller is not in migration mode
           fail:
             msg: >-
-              ERROR: Controller {{ inventory_hostname }} reports ZkMigrationState={{ kraft_finalize_zk_migration_state }}.
+              ERROR: Controller {{ inventory_hostname }} reports ZkMigrationState={{ kraft_check_state }}.
               Reaching PURE_DUAL_WRITE or finalizing requires the cluster to be in dual-write mode (ZkMigrationState=1).
-          when: kraft_finalize_zk_migration_state | int not in [1, 3]
+          when: kraft_check_state | int not in [1, 3]
 
-        - name: Wait for all brokers to run in KRaft mode
+        - name: Wait for no brokers to be running in ZooKeeper mode
           uri:
-            url: "{{ kraft_finalize_jolokia_url }}{{ item }}"
+            url: "{{ kraft_check_url }}MigratingZkBrokerCount"
             validate_certs: false
             return_content: true
             status_code: 200
-            force_basic_auth: "{{ jolokia_auth_mode == 'basic' }}"
-            url_username: "{{ jolokia_user if jolokia_auth_mode == 'basic' else omit }}"
-            url_password: "{{ jolokia_password if jolokia_auth_mode == 'basic' else omit }}"
-          register: kraft_finalize_counts
-          loop:
-            - MigratingZkBrokerCount
-            - ActiveBrokerCount
-          retries: "{{ kraft_finalize_check_retries }}"
-          delay: "{{ kraft_finalize_check_delay }}"
+            force_basic_auth: "{{ kraft_check_basic_auth }}"
+            url_username: "{{ kafka_controller_jolokia_user if kraft_check_basic_auth else omit }}"
+            url_password: "{{ kafka_controller_jolokia_password if kraft_check_basic_auth else omit }}"
+          register: kraft_check_zk_brokers_result
+          retries: "{{ metadata_migration_retries }}"
+          delay: 15
           until:
-            - kraft_finalize_counts.status | default(0) == 200
-            - >-
-              (kraft_finalize_counts.content | from_json).value.Value | int == 0
-              if item == 'MigratingZkBrokerCount' else
-              (kraft_finalize_counts.content | from_json).value.Value | int >= kraft_finalize_expected_brokers | int
-          failed_when: kraft_finalize_counts.status | default(0) != 200
+            - kraft_check_zk_brokers_result.status | default(0) == 200
+            - (kraft_check_zk_brokers_result.content | from_json).value.Value is defined
+            - (kraft_check_zk_brokers_result.content | from_json).value.Value | int == 0
+          failed_when: false
           check_mode: false  # read-only; uri is skipped in check mode otherwise
-          when: kraft_finalize_zk_migration_state | int == 1
+          when: kraft_check_state | int == 1
+
+        - name: Wait for every inventory broker to be active
+          uri:
+            url: "{{ kraft_check_url }}ActiveBrokerCount"
+            validate_certs: false
+            return_content: true
+            status_code: 200
+            force_basic_auth: "{{ kraft_check_basic_auth }}"
+            url_username: "{{ kafka_controller_jolokia_user if kraft_check_basic_auth else omit }}"
+            url_password: "{{ kafka_controller_jolokia_password if kraft_check_basic_auth else omit }}"
+          register: kraft_check_active_brokers_result
+          retries: "{{ metadata_migration_retries }}"
+          delay: 15
+          until:
+            - kraft_check_active_brokers_result.status | default(0) == 200
+            - (kraft_check_active_brokers_result.content | from_json).value.Value is defined
+            - (kraft_check_active_brokers_result.content | from_json).value.Value | int >= kraft_check_expected_brokers | int
+          failed_when: false
+          check_mode: false  # read-only; uri is skipped in check mode otherwise
+          when: kraft_check_state | int == 1
+
+        - name: Fail if broker counts could not be read
+          fail:
+            msg: >-
+              ERROR: Could not read MigratingZkBrokerCount/ActiveBrokerCount from controller {{ inventory_hostname }}
+              (HTTP {{ kraft_check_zk_brokers_result.status | default('n/a') }}/{{ kraft_check_active_brokers_result.status | default('n/a') }}).
+              {{ kraft_check_access_hint }}
+          when:
+            - kraft_check_state | int == 1
+            - kraft_check_zk_brokers == 'unreadable' or kraft_check_active_brokers == 'unreadable'
 
         - name: Fail if any broker is not running in KRaft mode
           fail:
@@ -249,17 +293,14 @@
               and cannot be undone.
 
               Controller {{ inventory_hostname }} reports:
-                Brokers still in ZooKeeper mode (MigratingZkBrokerCount): {{ zk_brokers }} (must be 0)
-                Active brokers (ActiveBrokerCount): {{ active_brokers }} (must be at least {{ kraft_finalize_expected_brokers }}, the kafka_broker inventory size)
+                Brokers still in ZooKeeper mode (MigratingZkBrokerCount): {{ kraft_check_zk_brokers }} (must be 0)
+                Active brokers (ActiveBrokerCount): {{ kraft_check_active_brokers }} (must be at least {{ kraft_check_expected_brokers }}, the kafka_broker inventory size)
 
               Run this playbook with --tags migrate_to_pure_dual_write (without --limit) so every
               broker is restarted in KRaft mode, then re-run with --tags finalize_migration.
-          vars:
-            zk_brokers: "{{ (kraft_finalize_counts.results[0].content | from_json).value.Value | int }}"
-            active_brokers: "{{ (kraft_finalize_counts.results[1].content | from_json).value.Value | int }}"
           when:
-            - kraft_finalize_zk_migration_state | int == 1
-            - zk_brokers | int != 0 or active_brokers | int < kraft_finalize_expected_brokers | int
+            - kraft_check_state | int == 1
+            - kraft_check_zk_brokers | int != 0 or kraft_check_active_brokers | int < kraft_check_expected_brokers | int
 
 - name: Pure Dual Write Reached
   hosts: kafka_controller

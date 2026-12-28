@@ -273,7 +273,7 @@ Description: From Dual Write mode, migrates all brokers to KRaft (`process.roles
 
 ### Tag - finalize_migration
 
-Description: From PURE_DUAL_WRITE, takes the controllers out of migration mode and completes the migration. This step is irreversible - only run it once you're done soak testing in PURE_DUAL_WRITE. Before changing any controller, each controller checks over Jolokia that no broker is still running in ZooKeeper mode (`MigratingZkBrokerCount` is 0) and that every broker in the `kafka_broker` inventory group is active (`ActiveBrokerCount`); the run fails otherwise. The check runs on the same controller hosts that are about to be finalized, so it applies even with `--limit`.
+Description: From PURE_DUAL_WRITE, takes the controllers out of migration mode and completes the migration. This step is irreversible - only run it once you're done soak testing in PURE_DUAL_WRITE. Before changing any controller, each controller checks over Jolokia that no broker is still running in ZooKeeper mode (`MigratingZkBrokerCount` is 0) and that every broker in the `kafka_broker` inventory group is active (`ActiveBrokerCount`); the run fails otherwise. The check runs on the same controller hosts that are about to be finalized, so it applies even with `--limit`. If you use a custom Jolokia access control file (`jolokia_access_control_custom_file_enabled`), it must allow reading `ZkMigrationState`, `MigratingZkBrokerCount` and `ActiveBrokerCount` on `kafka.controller:type=KafkaController`.
 
 ***
 
