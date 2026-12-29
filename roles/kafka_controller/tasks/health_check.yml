@@ -1,10 +1,24 @@
 ---
 # health check for kafka controller
+# The client config is encrypted when client secrets protection is enabled, so the
+# CLI calls below need the master key to read it.
+- name: Get existing master key from override.conf
+  include_role:
+    name: common
+    tasks_from: get_masterkey.yml
+  vars:
+    systemd_override_path: "{{ kafka_controller.systemd_override }}"
+    rootless_component_name: kafka_controller
+  when: kafka_controller_client_secrets_protection_enabled|bool
+  tags:
+    - get_existing_masterkey_from_override_conf
+
 - name: Check Kafka Metadata Quorum using bootstrap controller
   shell: |
     {{ binary_base_path }}/bin/kafka-metadata-quorum --bootstrap-controller {{inventory_hostname}}:{{kafka_controller_port}} \
       --command-config {{kafka_controller.client_config_file}} describe --replication
   environment:
+    CONFLUENT_SECURITY_MASTER_KEY: "{{ existing_masterkey | default('') }}"
     KAFKA_OPTS: "-Xlog:all=error -XX:+IgnoreUnrecognizedVMOptions {% if kerberos_client_config_file_dest != '/etc/krb5.conf' %}-Djava.security.krb5.conf={{kerberos_client_config_file_dest}}{% endif %}"
   ignore_errors: true
   failed_when: false
@@ -30,6 +44,7 @@
     {{ binary_base_path }}/bin/kafka-metadata-quorum --bootstrap-{{bootstrap_server_or_controller}} {{server_hostname}}:{{server_port}} \
       --command-config {{kafka_controller.client_config_file}} describe --replication
   environment:
+    CONFLUENT_SECURITY_MASTER_KEY: "{{ existing_masterkey | default('') }}"
     KAFKA_OPTS: "-Xlog:all=error -XX:+IgnoreUnrecognizedVMOptions {% if kerberos_client_config_file_dest != '/etc/krb5.conf' %}-Djava.security.krb5.conf={{kerberos_client_config_file_dest}}{% endif %}"
   ignore_errors: false
   changed_when: false
@@ -44,6 +59,7 @@
   args:
     executable: "{{ shell_executable }}"
   environment:
+    CONFLUENT_SECURITY_MASTER_KEY: "{{ existing_masterkey | default('') }}"
     KAFKA_OPTS: "-Xlog:all=error -XX:+IgnoreUnrecognizedVMOptions {% if kerberos_client_config_file_dest != '/etc/krb5.conf' %}-Djava.security.krb5.conf={{kerberos_client_config_file_dest}}{% endif %}"
   register: leo
   changed_when: false

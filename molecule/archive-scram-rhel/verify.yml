@@ -49,6 +49,26 @@
         property: sasl.mechanism.controller.protocol
         expected_value: PLAIN
 
+    # Client config must be encrypted along with server.properties when secrets protection is on
+    - import_role:
+        name: confluent.test
+        tasks_from: check_property.yml
+      vars:
+        file_path: /opt/confluent/etc/controller/client.properties
+        property: ssl.truststore.password
+        expected_value: ${securepass:/var/ssl/private/kafka_controller-client-security.properties:client.properties/ssl.truststore.password}
+
+    - name: Get controller client JAAS config
+      command: grep "^sasl.jaas.config" /opt/confluent/etc/controller/client.properties
+      register: client_jaas_grep
+      changed_when: false
+
+    - name: Assert controller client JAAS password is encrypted
+      assert:
+        that:
+          - "'${securepass:' in client_jaas_grep.stdout"
+          - sasl_plain_users_final.admin.password not in client_jaas_grep.stdout
+
 - name: Verify - kafka_broker
   hosts: kafka_broker
   gather_facts: false

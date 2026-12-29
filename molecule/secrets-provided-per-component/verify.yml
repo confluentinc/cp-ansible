@@ -144,3 +144,37 @@
         - kafka_broker
         - schema_registry
       when: groups['kafka_controller'] | default([]) | length > 0
+
+# KRaft only: the group is empty in ZK mode and the play no-ops.
+- name: Verify - kafka_controller client config secrets protection
+  hosts: kafka_controller
+  gather_facts: false
+  tasks:
+    - import_role:
+        name: variables
+
+    - import_role:
+        name: confluent.test
+        tasks_from: check_property.yml
+      vars:
+        file_path: /opt/confluent/etc/controller/client.properties
+        property: ssl.truststore.password
+        expected_value: ${securepass:/var/ssl/private/kafka_controller-client-security.properties:client.properties/ssl.truststore.password}
+
+    - name: Read controller systemd override.conf for the client config check
+      slurp:
+        src: /etc/systemd/system/confluent-kcontroller.service.d/override.conf
+      register: controller_client_override
+      no_log: true
+
+    # Proves the client config was encrypted with the key the controller currently
+    # carries, which a stale file left over from a key rotation would fail.
+    - name: Assert the encrypted client config is usable with the controller's master key
+      shell: |
+        {{ binary_base_path }}/bin/kafka-metadata-quorum --bootstrap-controller {{ inventory_hostname }}:{{ kafka_controller_port }} \
+          --command-config /opt/confluent/etc/controller/client.properties describe --replication
+      environment:
+        CONFLUENT_SECURITY_MASTER_KEY: "{{ (controller_client_override.content | b64decode).split('\n')
+          | select('match', '.*CONFLUENT_SECURITY_MASTER_KEY=.*') | list | first
+          | regex_search('CONFLUENT_SECURITY_MASTER_KEY=(.+)\"', '\\1') | first }}"
+      changed_when: false
