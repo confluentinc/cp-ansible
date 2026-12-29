@@ -61,11 +61,17 @@ If you would like to contribute to the CP-Ansible project, please refer to the [
 
 ## Support
 
-For any support request, please reach out to [Confluent Support Portal](https://support.confluent.io/).
+This collection is maintained by Confluent.
+
+As Red Hat Ansible Certified Content, this collection is entitled to support through Ansible Automation Platform (AAP). Red Hat customers can open a support case using the **Create issue** button on the top right corner of the collection page in Automation Hub.
+
+If you installed the collection from Ansible Galaxy or GitHub, or you are not a Red Hat customer, please reach out to [Confluent Support Portal](https://support.confluent.io/).
 
 ## Release Notes
 
 This [page](https://docs.confluent.io/ansible/current/ansible-release-notes.html) summarizes the technical details of the Confluent releases.
+
+The changelog for this collection is available in [CHANGELOG.rst](https://github.com/confluentinc/cp-ansible/blob/7.7.12-post/CHANGELOG.rst).
 
 ## License
 
