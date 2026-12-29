@@ -5,7 +5,7 @@ CP-Ansible is tested with [Molecule](https://molecule.readthedocs.io/en/latest/)
 ## Who this guide is for
 
 - **External contributors:** before you open a pull request, run the two sanity scenarios below on your machine and make sure both pass. The maintainers run the full test suite on your pull request, so you do not need to run every scenario yourself.
-- **Internal engineering team:** you can run any scenario, including the USM Agent ones, in the internal CI pipeline. For local testing, you can follow the guide below. Local runs are only for basic sanity testing. Run the entire test suite in CI to make sure your change works end to end.
+- **Internal engineering team:** you can run any scenario in the internal CI pipeline. For local testing, you can follow the guide below. Local runs are only for basic sanity testing. Run the entire test suite in CI to make sure your change works end to end.
 
 ## Sanity scenarios
 
@@ -13,8 +13,8 @@ External contributors run these two scenarios before opening a pull request:
 
 | Scenario | What it covers | Containers |
 | --- | --- | --- |
-| `archive-plain-debian` | A basic secured cluster with every component, including Control Center and Control Center Next Gen. SASL PLAIN over TLS, archive install, rootless (non-root) install. | 9 |
-| `mini-setup-out-ldap-in-mtls` | Most of the playbook: every component with RBAC, mTLS between components, LDAP for clients, and LDAP login to Control Center. | 14 |
+| `archive-plain-debian` | A basic secured cluster with every component, including Control Center. SASL PLAIN over TLS, archive install, rootless (non-root) install. | 7 |
+| `mini-setup-out-ldap-in-mtls` | Most of the playbook: every component with RBAC, mTLS between components, LDAP for clients, and LDAP login to Control Center. | 12 |
 
 Follow the steps below in order.
 
@@ -43,8 +43,8 @@ Docker needs enough resources for the scenario you run:
 
 | Scenario | Memory for Docker | CPUs | Free disk space |
 | --- | --- | --- | --- |
-| `archive-plain-debian` | 16 GB | 4 | 30 GB |
-| `mini-setup-out-ldap-in-mtls` | 24 GB | 6 | 40 GB |
+| `archive-plain-debian` | 12 GB | 4 | 30 GB |
+| `mini-setup-out-ldap-in-mtls` | 20 GB | 6 | 40 GB |
 
 ## 2. Get the code
 
@@ -65,7 +65,7 @@ Install these exact versions. The Molecule scenarios are tested with them, and o
 python3.12 -m venv ~/cp-ansible-dev/venv
 source ~/cp-ansible-dev/venv/bin/activate
 python -m pip install --upgrade pip wheel
-python -m pip install "ansible==9.13.0" "ansible-compat==3.0.2" "molecule==4.0.1" "molecule-docker==2.1.0" \
+python -m pip install "ansible==10.7.0" "ansible-compat==3.0.2" "molecule==4.0.1" "molecule-docker==2.1.0" \
   yamllint pytest-molecule "urllib3<2.0.0" "requests==2.31.0" bcrypt
 ansible-galaxy collection install community.docker:==3.10.2
 ```
@@ -84,7 +84,7 @@ It should show `molecule 4.0.1` and `docker:2.1.0`.
 
 ```
 export VERSION=8.4.0
-export C3_VERSION=2.1.0
+export C3_VERSION=2.2.2
 ```
 
 `VERSION` is the Confluent Platform version. `C3_VERSION` is the Control Center version.
@@ -210,7 +210,7 @@ Run these again before you use `molecule`:
 cd ~/cp-ansible-dev/ansible_collections/confluent/platform
 source ~/cp-ansible-dev/venv/bin/activate
 export VERSION=8.4.0
-export C3_VERSION=2.1.0
+export C3_VERSION=2.2.2
 export DOCKER_HOST=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
 ```
 
@@ -220,7 +220,7 @@ On arm64 machines, also run `export ARCHITECTURE=arm64 ARCHITECTURE_SHORTHAND=aa
 
 **External contributors:** you only need to run the two sanity scenarios above before you submit your pull request. The maintainers run all the other scenarios to make sure your change does not break existing functionality.
 
-**Note:** Some scenarios cannot run outside Confluent. The USM Agent scenarios use a mock image that is not public, and the FIPS scenarios need a FIPS-enabled host. Other scenarios have similar limitations.
+**Note:** Some scenarios cannot run outside Confluent. For example, the FIPS scenarios need a FIPS-enabled host. Other scenarios have similar limitations.
 
 **Internal engineering team:** the local runs in this guide are only for basic sanity testing. Run the entire test suite in the internal CI pipeline to make sure your change works end to end.
 
