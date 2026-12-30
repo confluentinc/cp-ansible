@@ -4,6 +4,32 @@ Ansible Playbooks for Confluent Platform - Release Notes
 
 .. contents:: Topics
 
+7.9.11
+======
+Breaking Changes
+-------------
+- Playbooks now fail early if the directory set in ``tmp_dir`` (default ``/tmp``) does not exist or is mounted ``noexec``. If your hosts mount ``/tmp`` as ``noexec``, set ``tmp_dir`` in your inventory before upgrading, to an existing directory that is not mounted ``noexec`` and that the Ansible user and the service users can access.
+
+New features
+-------------
+- N/A
+
+Notable enhancements
+-------------
+- New ``tmp_dir`` variable (default ``/tmp``) sets the directory for temporary files on managed hosts. It is used for deployment staging files and the default ``ksql_rocksdb_path``, and is passed as ``java.io.tmpdir`` to the Confluent Platform services when it is not ``/tmp``.
+- New ``kerberos_copy_keytab`` variable (default ``true``). Set it to ``false`` to skip copying keytab files when keytabs are managed externally and already present on the hosts.
+- Added sample inventories for connecting to hosts through Google Cloud Identity-Aware Proxy (IAP).
+- Default USM Agent version upgraded from 1.2.1 to 1.3.0.
+- When a custom CP-Ansible filter fails, the error now shows the filter name, the error type and the failing code.
+
+Notable Fixes
+-------------
+- ZooKeeper to KRaft migration can no longer be finalized while brokers are still running in ZooKeeper mode. Controllers now verify that all brokers run in KRaft mode before they leave migration mode, including when ``--limit`` is used. If you use a custom Jolokia access control file, it must allow reading ``ZkMigrationState``, ``MigratingZkBrokerCount`` and ``ActiveBrokerCount``.
+- Fixed the KRaft migration preflight check failing with ``BindException: Address already in use`` when the migration playbook is rerun while the controller is running.
+- Fixed migration phase detection in the KRaft to ZooKeeper rollback checks ignoring ``kafka_controller_jolokia_*`` settings defined in the ``kafka_controller`` group or controller host variables.
+- Fixed ``pause_rolling_deployment``, ``kafka_controller_pause_rolling_deployment`` and ``kafka_broker_pause_rolling_deployment`` not pausing between nodes for KRaft controllers and brokers.
+- Fixed the existing Prometheus JMX Exporter jar not being replaced when ``jmxexporter_version`` changes. The default jar file name now includes the version, so components with JMX Exporter enabled restart after the upgrade.
+
 7.9.10
 ======
 Breaking Changes
