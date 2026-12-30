@@ -4,6 +4,22 @@ Ansible Playbooks for Confluent Platform - Release Notes
 
 .. contents:: Topics
 
+7.8.12
+======
+New features
+-------------
+- N/A
+
+Notable enhancements
+-------------
+- When a custom CP-Ansible filter fails, the error now shows the filter name, the error type and the failing code.
+
+Notable Fixes
+-------------
+- ZooKeeper to KRaft migration can no longer be finalized while brokers are still running in ZooKeeper mode. Controllers now verify that all brokers run in KRaft mode before they leave migration mode, including when ``--limit`` is used. If you use a custom Jolokia access control file, it must allow reading ``ZkMigrationState``, ``MigratingZkBrokerCount`` and ``ActiveBrokerCount``.
+- Fixed the KRaft migration preflight check failing with ``BindException: Address already in use`` when the migration playbook is rerun while the controller is running.
+- Fixed migration phase detection in the KRaft to ZooKeeper rollback checks ignoring ``kafka_controller_jolokia_*`` settings defined in the ``kafka_controller`` group or controller host variables.
+
 7.8.11
 ======
 Breaking Changes
