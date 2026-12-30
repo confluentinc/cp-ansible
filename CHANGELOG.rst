@@ -4,6 +4,20 @@ Ansible Playbooks for Confluent Platform - Release Notes
 
 .. contents:: Topics
 
+7.6.15
+======
+New features
+-------------
+- N/A
+
+Notable enhancements
+-------------
+- When a custom CP-Ansible filter fails, the error now shows the filter name, the error type and the failing code.
+
+Notable Fixes
+-------------
+- Fixed migration phase detection in the KRaft migration rollback and finalize checks ignoring ``kafka_controller_jolokia_*`` settings defined in the ``kafka_controller`` group or controller host variables.
+
 7.6.14
 ======
 Breaking Changes
