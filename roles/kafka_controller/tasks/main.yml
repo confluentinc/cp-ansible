@@ -520,6 +520,34 @@
 
 # Run migration preflight check if ZK to KRaft migration is enabled
 # Note: kafka-migration-check is only available in Confluent Server (not Community)
+# The preflight only applies before the controller first starts: once it is running,
+# migration may already be under way and preflight-check rejects a migrating cluster
+# (non-initial /migration znode, kraftControllerEpoch in /controller). So reruns
+# (e.g. migrate_to_dual_write twice, or a retry after rollback_to_hybrid) skip it.
+- name: Check if Kafka Controller service is already running (migration preflight)
+  systemd:
+    name: "{{ kafka_controller_service_name }}"
+  register: kafka_controller_preflight_service_query
+  changed_when: false
+  failed_when: false
+  when:
+    - kraft_migration | bool
+    - confluent_server_enabled | bool
+    - kafka_controller_migration_preflight_enabled | bool
+    - not (rootless_lifecycle_enabled | bool)
+
+- name: Check if Kafka Controller service is already running (migration preflight, rootless)
+  include_role:
+    name: common
+    tasks_from: rootless_service_state.yml
+  vars:
+    rootless_component_name: kafka_controller
+  when:
+    - kraft_migration | bool
+    - confluent_server_enabled | bool
+    - kafka_controller_migration_preflight_enabled | bool
+    - rootless_lifecycle_enabled | bool
+
 - name: Run kafka-migration-check preflight
   command: "{{ kafka_migration_check_path }} preflight-check --controller-config {{ kafka_controller.config_file }}"
   register: migration_preflight_output
@@ -529,13 +557,24 @@
     - kraft_migration | bool
     - confluent_server_enabled | bool
     - kafka_controller_migration_preflight_enabled | bool
+    - not kafka_controller_already_running | bool
+  # The CLI only needs the service's -D flags (JAAS, krb5, tmpdir). The -javaagent
+  # entries (Jolokia, JMX exporter) would bind the same ports as a running controller,
+  # and the JMX exporter calls System.exit(1) on BindException.
   # Secrets-protected server.properties needs the master key to decrypt encrypted
   # configs when kafka-migration-check parses the controller config file.
-  environment: "{{ {'KAFKA_OPTS': kafka_controller_service_environment_overrides.KAFKA_OPTS | default('')}
+  environment: "{{ {'KAFKA_OPTS': kafka_migration_check_kafka_opts}
     | combine({'CONFLUENT_SECURITY_MASTER_KEY': existing_masterkey}
     if kafka_controller_secrets_protection_enabled|bool and existing_masterkey | default('') != '' else {}) }}"
   vars:
     kafka_migration_check_path: "{% if installation_method == 'archive' %}{{ archive_destination_path }}/confluent-{{ confluent_package_version }}/bin/kafka-migration-check{% else %}kafka-migration-check{% endif %}"
+    kafka_migration_check_kafka_opts: >-
+      {{ (kafka_controller_service_environment_overrides.KAFKA_OPTS | default(''))
+         | regex_replace('-javaagent:\S+\s*', '') | trim }}
+    kafka_controller_already_running: >-
+      {{ (rootless_service_state | default('unknown')) == 'running'
+         if rootless_lifecycle_enabled | bool
+         else (kafka_controller_preflight_service_query.status.ActiveState | default('')) == 'active' }}
 
 - meta: flush_handlers
 
