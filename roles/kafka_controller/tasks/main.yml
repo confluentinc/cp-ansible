@@ -148,6 +148,57 @@
   tags:
     - privileged
 
+# CP releases that ship confluent-kcontroller.service (CPBR-2609 / CP-712) provide the controller unit
+# directly; older releases do not, and the broker unit is cloned as before.
+# Package installs: the packaged unit and the clone share one path (systemd_base_dir), so a stat cannot
+# tell them apart. Ask the package manager whether it owns the file; a clone made by an earlier run is unowned.
+# Archive installs: the packaged unit lives in the archive's lib/systemd/system, separate from the destination.
+- name: Check Whether the Package Ships the Kafka Controller Service
+  command: "{{ 'rpm -qf' if ansible_os_family == 'RedHat' else 'dpkg -S' }} {{ kafka_controller.systemd_file }}"
+  register: controller_unit_owner
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - not (rootless_enabled | bool)
+    - installation_method != 'archive'
+  tags:
+    - systemd
+    - privileged
+
+- name: Check Whether the Archive Ships the Kafka Controller Service
+  stat:
+    path: "{{ (binary_base_path, 'lib/systemd/system', kafka_controller_service_name ~ '.service') | path_join }}"
+  register: controller_unit_archive
+  when:
+    - not (rootless_enabled | bool)
+    - installation_method == 'archive'
+  tags:
+    - systemd
+    - privileged
+
+- name: Set Packaged Kafka Controller Service Fact
+  set_fact:
+    controller_unit_packaged: "{{ (controller_unit_owner.rc | default(1)) == 0 or (controller_unit_archive.stat.exists | default(false)) }}"
+  tags:
+    - systemd
+    - privileged
+
+- name: Copy Packaged Kafka Controller Service from archive file to system
+  copy:
+    src: "{{ (binary_base_path, 'lib/systemd/system', kafka_controller_service_name ~ '.service') | path_join }}"
+    remote_src: true
+    dest: "{{kafka_controller.systemd_file}}"
+    mode: '644'
+    force: true
+  when:
+    - not (rootless_enabled | bool)
+    - installation_method == 'archive'
+    - controller_unit_packaged | bool
+  tags:
+    - systemd
+    - privileged
+
 - name: Copy Kafka broker's Service to Create kafka Controller's service
   copy:
     src: "{{ ((binary_base_path, 'lib/systemd/system') | path_join if installation_method=='archive' else systemd_base_dir, kafka_broker.systemd_file|basename) | path_join }}"
@@ -155,7 +206,9 @@
     dest: "{{kafka_controller.systemd_file}}"
     mode: '644'
     force: true
-  when: not (rootless_enabled | bool)
+  when:
+    - not (rootless_enabled | bool)
+    - not (controller_unit_packaged | bool)
   tags:
     - systemd
     - privileged
